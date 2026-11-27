@@ -4,7 +4,9 @@
 //! - Ses: cpal giriş akışları → ayrı WAV dosyaları (sistem sesi WASAPI loopback ile)
 //! - İmleç: 60 Hz örneklenen konum ve tıklamalar → JSON yan dosyası (imleç efektleri için)
 
-use crate::cursor::{CursorSample, CursorTrack};
+#[cfg(windows)]
+use crate::cursor::CursorSample;
+use crate::cursor::CursorTrack;
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use regina_core::Rational;
 use regina_media::audio::WavStreamWriter;
@@ -718,6 +720,8 @@ fn start_audio(
     Ok(AudioCapture { _stream: stream, writer })
 }
 
+// İmleç örnekleme şimdilik yalnız Windows'ta (GetCursorPos); diğer sistemlerde boş iz döner.
+#[cfg_attr(not(windows), allow(unused_variables, unused_mut))]
 fn cursor_thread(
     (ox, oy, w, h): (i32, i32, u32, u32),
     stop: Arc<AtomicBool>,
