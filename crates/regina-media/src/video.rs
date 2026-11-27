@@ -105,10 +105,37 @@ struct HwDevice(*mut ffmpeg::ffi::AVBufferRef);
 unsafe impl Send for HwDevice {}
 unsafe impl Sync for HwDevice {}
 
+/// Linux: FFmpeg derlemesi VA-API kütüphanelerini gecikmeli yükler ve bulamazsa süreci durdurur
+/// (implib-gen); aygıt açılmadan önce kütüphanelerin yüklenebildiği denetlenir.
+#[cfg(target_os = "linux")]
+fn vaapi_libraries_present() -> bool {
+    use std::ffi::{c_char, c_int, c_void};
+    #[link(name = "dl")]
+    unsafe extern "C" {
+        fn dlopen(filename: *const c_char, flag: c_int) -> *mut c_void;
+        fn dlclose(handle: *mut c_void) -> c_int;
+    }
+    const RTLD_LAZY: c_int = 1;
+    [c"libva.so.2", c"libva-drm.so.2", c"libva-x11.so.2"].iter().all(|name| {
+        // SAFETY: NUL sonlu sabit ad; başarılı tanıtıcı hemen kapatılır.
+        let h = unsafe { dlopen(name.as_ptr(), RTLD_LAZY) };
+        if h.is_null() {
+            return false;
+        }
+        unsafe { dlclose(h) };
+        true
+    })
+}
+
 fn hw_device() -> Option<*mut ffmpeg::ffi::AVBufferRef> {
     static DEV: std::sync::OnceLock<Option<HwDevice>> = std::sync::OnceLock::new();
     DEV.get_or_init(|| {
         let (kind, _) = hw_kind()?;
+        #[cfg(target_os = "linux")]
+        if !vaapi_libraries_present() {
+            tracing::info!("donanım çözme kullanılamıyor: libva bulunamadı");
+            return None;
+        }
         let mut dev: *mut ffmpeg::ffi::AVBufferRef = std::ptr::null_mut();
         // SAFETY: çıkış işaretçisi geçerli; başarısızlıkta null kalır.
         let r = unsafe {

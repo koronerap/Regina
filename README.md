@@ -63,7 +63,7 @@ Get the latest build from the [Releases](https://github.com/koronerap/Regina/rel
 | Platform | Package | Notes |
 |---|---|---|
 | Windows 10 / 11 (x64) | `Regina-<version>-x64.msi` or portable `-win64.zip` | Includes FFmpeg. |
-| Linux (x86_64) | `Regina-<version>-linux-x86_64.tar.gz` | Run `./regina`. Needs Vulkan or OpenGL drivers. |
+| Linux (x86_64) | `Regina-<version>-linux-x86_64.tar.gz` | Run `./regina`. Needs Vulkan or OpenGL drivers; VA-API hardware decoding is used when `libva` is installed. |
 | macOS (Apple silicon) | `Regina-<version>-darwin-arm64.tar.gz` | Needs FFmpeg from Homebrew: `brew install ffmpeg`. |
 
 Linux and macOS builds are produced by CI and are less tested than the Windows build.
