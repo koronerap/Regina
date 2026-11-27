@@ -1,0 +1,44 @@
+# Derleme çıktıları (normalde OneDrive dışına yönlendirilir, bkz. scripts/setup-dev.ps1)
+/target/
+
+# Makineye özel cargo ayarları (setup-dev.ps1 üretir)
+/.cargo/config.toml
+
+# Yerel bağımlılıklar
+/third_party/
+
+# Paketleme çıktısı
+/dist/
+
+# Regina önbellek / otomatik kayıt dosyaları
+*.regina.autosave
+*.regina.bak
+
+# Üretilen test medyası (scripts/make-fixtures.ps1)
+/tests/fixtures/*.mp4
+/tests/fixtures/*.mov
+/tests/fixtures/*.mkv
+/tests/fixtures/*.wav
+/tests/fixtures/*.png
+/tests/fixtures/out/
+
+# Editör / işletim sistemi
+.vs/
+.idea/
+*.swp
+Thumbs.db
+desktop.ini
+
+# MSI derleme çıktıları
+/installer/bin/
+/installer/obj/
+
+# Turkish working documents (kept locally, not published)
+/PLAN.md
+/TODO.md
+/README.tr.md
+/docs/kullanim.md
+/docs/tasarim.md
+/docs/acceptance/
+/docs/adr/
+/docs/arastirma/

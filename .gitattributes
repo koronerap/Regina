@@ -1,0 +1,21 @@
+# Metin dosyaları her ortamda LF satır sonuyla tutulur (rustfmt.toml: newline_style = "Unix").
+# Windows'taki core.autocrlf ayarından bağımsız olarak CI'daki `cargo fmt --check` tutarlı kalır.
+* text=auto eol=lf
+
+# İkili dosyalar
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.gif binary
+*.ico binary
+*.mp4 binary
+*.mov binary
+*.wav binary
+*.mp3 binary
+*.pcm binary
+*.zip binary
+*.dll binary
+*.exe binary
+*.ttf binary
+*.cube text eol=lf

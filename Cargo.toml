@@ -1,0 +1,81 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+default-members = ["crates/regina-app"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+license = "GPL-3.0-or-later"
+
+[workspace.dependencies]
+# İç crate'ler
+regina-core = { path = "crates/regina-core" }
+regina-media = { path = "crates/regina-media" }
+regina-render = { path = "crates/regina-render" }
+regina-audio = { path = "crates/regina-audio" }
+regina-engine = { path = "crates/regina-engine" }
+
+# Arayüz
+eframe = { version = "0.37", default-features = false, features = ["wgpu", "default_fonts", "persistence"] }
+egui = "0.37"
+egui_kittest = "0.37"
+egui_dock = { version = "0.22", features = ["serde"] }
+rfd = "0.18"
+
+# Medya / GPU / ses
+ffmpeg-next = "9.1"
+cpal = "0.18"
+rtrb = "0.4"
+bytemuck = { version = "1.25", features = ["derive"] }
+pollster = "1.0"
+glam = { version = "0.34", features = ["serde", "bytemuck"] }
+cosmic-text = "0.19"
+tiny-skia = "0.12"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "bmp", "gif"] }
+memmap2 = "0.9"
+
+# Genel
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+roxmltree = "0.20"
+rhai = "1.27"
+thiserror = "2.0"
+anyhow = "1.0"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
+tracing-appender = "0.2"
+uuid = { version = "1.29", features = ["v4", "serde"] }
+crossbeam-channel = "0.5"
+parking_lot = "0.13"
+dirs = "7.0"
+
+# Test
+proptest = "1.12"
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "warn"
+unused_must_use = "deny"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+unwrap_used = "warn"
+dbg_macro = "warn"
+todo = "warn"
+# Arayüz ve medya kodunda sayısal dönüşümler yoğun; bunlar gürültü üretir.
+cast_possible_truncation = "allow"
+cast_precision_loss = "allow"
+too_many_arguments = "allow"
+type_complexity = "allow"
+
+[profile.dev]
+# Video decode/kompozisyon debug modda çok yavaş kalmasın diye bağımlılıkları optimize et.
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3
+
+[profile.release]
+lto = "thin"
+codegen-units = 4

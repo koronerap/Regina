@@ -1,0 +1,18 @@
+<Project Sdk="WixToolset.Sdk/5.0.2">
+  <!--
+    Regina Windows kurulum paketi (MSI). Önce scripts\package.ps1 ile dist\Regina-<sürüm>\
+    oluşturulmalıdır; scripts\package-msi.ps1 bunu otomatik yapar.
+  -->
+  <PropertyGroup>
+    <OutputName>Regina</OutputName>
+    <Platform>x64</Platform>
+    <InstallerPlatform>x64</InstallerPlatform>
+    <Cultures>tr-TR</Cultures>
+    <Version Condition="'$(Version)' == ''">0.1.0</Version>
+    <SourceDir Condition="'$(SourceDir)' == ''">$(MSBuildThisFileDirectory)..\dist\Regina-$(Version)</SourceDir>
+    <DefineConstants>SourceDir=$(SourceDir);ProductVersion=$(Version)</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="WixToolset.UI.wixext" Version="5.0.2" />
+  </ItemGroup>
+</Project>

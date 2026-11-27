@@ -1,0 +1,21 @@
+[package]
+name = "regina-core"
+description = "Regina veri modeli: proje, sekans, track, klip, zaman, düzenleme komutları"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+uuid.workspace = true
+glam.workspace = true
+roxmltree.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+
+[lints]
+workspace = true

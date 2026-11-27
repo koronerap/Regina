@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Regina MSI tanımı (WiX v5). Dosyalar dist\Regina-<sürüm>\ klasöründen toplanır. -->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
+  <Package Name="Regina"
+           Manufacturer="Regina"
+           Version="$(ProductVersion)"
+           UpgradeCode="6E1A3C0B-5D4F-4B7E-9C2A-7F3D1E8B4A90"
+           Scope="perMachine"
+           Language="1055"
+           Codepage="1254">
+    <SummaryInformation Description="Regina video düzenleyici" Manufacturer="Regina" />
+
+    <MajorUpgrade DowngradeErrorMessage="Bu bilgisayarda daha yeni bir Regina sürümü kurulu." />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+    <!-- Program Ekle/Kaldır ve .regina dosya simgesi. Başlat menüsü kısayolu simgesini
+         doğrudan regina.exe'nin kaynağından alır (exe'yi MSI simge tablosuna gömmemek için). -->
+    <Icon Id="ReginaIcon.ico" SourceFile="..\crates\regina-app\assets\regina.ico" />
+    <Property Id="ARPPRODUCTICON" Value="ReginaIcon.ico" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/" />
+    <Property Id="ARPCOMMENTS" Value="Rust tabanlı video düzenleyici" />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="Regina" />
+    </StandardDirectory>
+
+    <ComponentGroup Id="AppFiles" Directory="INSTALLFOLDER">
+      <!-- Ana program: kısayol ve .regina dosya ilişkilendirmesi -->
+      <Component Id="MainExecutable" Bitness="always64">
+        <File Id="ReginaExe" Source="$(SourceDir)\regina.exe" KeyPath="yes" />
+        <ProgId Id="Regina.Project" Description="Regina projesi" Icon="ReginaIcon.ico" Advertise="yes">
+          <Extension Id="regina" ContentType="application/x-regina">
+            <Verb Id="open" Command="Aç" Argument="&quot;%1&quot;" />
+          </Extension>
+        </ProgId>
+      </Component>
+      <!-- Başlat menüsü kısayolu: doğrudan exe'yi hedefler, simgeyi exe'den alır.
+           Kısayol bileşeni ICE43 gereği HKCU anahtarını KeyPath olarak kullanır. -->
+      <Component Id="StartMenuShortcut" Directory="ProgramMenuFolder" Bitness="always64">
+        <Shortcut Id="StartMenuShortcut"
+                  Name="Regina"
+                  Description="Video düzenleyici"
+                  Target="[INSTALLFOLDER]regina.exe"
+                  WorkingDirectory="INSTALLFOLDER" />
+        <RegistryValue Root="HKCU" Key="Software\Regina" Name="StartMenuShortcut"
+                       Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+      <!-- FFmpeg kütüphaneleri, belgeler, lisanslar -->
+      <Files Include="$(SourceDir)\**">
+        <Exclude Files="$(SourceDir)\regina.exe" />
+      </Files>
+    </ComponentGroup>
+
+
+    <Feature Id="Main" Title="Regina" Description="Regina video düzenleyici" Level="1" AllowAbsent="no">
+      <ComponentGroupRef Id="AppFiles" />
+    </Feature>
+
+    <ui:WixUI Id="WixUI_InstallDir" InstallDirectory="INSTALLFOLDER" />
+    <WixVariable Id="WixUILicenseRtf" Value="License.rtf" />
+  </Package>
+</Wix>

@@ -1,0 +1,42 @@
+[package]
+name = "regina-app"
+description = "Regina video düzenleyici — masaüstü uygulaması"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "regina"
+path = "src/main.rs"
+
+[dependencies]
+sys-locale = "0.3"
+regina-core.workspace = true
+regina-media.workspace = true
+regina-render.workspace = true
+regina-audio.workspace = true
+regina-engine.workspace = true
+eframe.workspace = true
+egui.workspace = true
+egui_dock.workspace = true
+rfd.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+tracing-appender.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+crossbeam-channel.workspace = true
+parking_lot.workspace = true
+dirs.workspace = true
+image.workspace = true
+
+# Linux'ta winit en az bir pencere arka ucu ister
+[target.'cfg(target_os = "linux")'.dependencies]
+eframe = { workspace = true, features = ["x11", "wayland"] }
+
+[dev-dependencies]
+egui_kittest = { workspace = true, features = ["eframe", "wgpu"] }
+
+[lints]
+workspace = true

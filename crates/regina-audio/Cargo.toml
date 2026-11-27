@@ -1,0 +1,20 @@
+[package]
+name = "regina-audio"
+description = "Regina ses katmanı: miks, cpal çıkışı"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+regina-core.workspace = true
+regina-media.workspace = true
+cpal.workspace = true
+rtrb.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+
+[lints]
+workspace = true

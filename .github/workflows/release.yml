@@ -1,0 +1,55 @@
+name: Release (Linux / macOS)
+
+# A version tag (v0.1.0, …) builds portable Linux and macOS packages and attaches them to the
+# GitHub release with the same name. The Windows MSI / ZIP are built with scripts/package-msi.ps1.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to attach the packages to (e.g. v0.1.0)"
+        required: true
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  package:
+    name: ${{ matrix.os }} package
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, macos-14]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cargo cache
+        uses: Swatinem/rust-cache@v2
+
+      - name: Development environment (FFmpeg, clang, system libraries)
+        run: ./scripts/setup-dev.sh
+
+      - name: Build and package
+        run: |
+          source ~/.local/share/regina-dev/env.sh
+          ./scripts/package.sh
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: regina-${{ matrix.os }}
+          path: dist/*.tar.gz
+
+      - name: Attach to release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.inputs.tag || github.ref_name }}
+        run: gh release upload "$TAG" dist/*.tar.gz --clobber --repo "$GITHUB_REPOSITORY"

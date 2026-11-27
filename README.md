@@ -1,0 +1,123 @@
+<p align="center">
+  <img src="crates/regina-app/assets/regina.png" width="112" alt="Regina logo">
+</p>
+
+<h1 align="center">Regina</h1>
+
+<p align="center">
+  <b>A fast, native video editor written in Rust.</b><br>
+  Starts as simple as CapCut, grows into professional editing, color and audio.
+</p>
+
+<p align="center">
+  <a href="https://github.com/koronerap/Regina/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/koronerap/Regina?include_prereleases&label=download"></a>
+  <a href="LICENSE"><img alt="License: GPL-3.0-or-later" src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue"></a>
+  <img alt="Platforms" src="https://img.shields.io/badge/platforms-Windows%20%7C%20Linux%20%7C%20macOS-555">
+  <img alt="Rust" src="https://img.shields.io/badge/rust-2024%20edition-orange">
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/edit.png" alt="Regina editing workspace" width="900">
+</p>
+
+## Why Regina?
+
+- **Native and GPU accelerated.** egui + wgpu interface and compositor, a 16-bit float pipeline,
+  frame-accurate FFmpeg decoding with hardware acceleration. No web view, no Electron.
+- **Simple first, professional when you need it.** Drag media in and cut. When you are ready:
+  three- and four-point editing, ripple / roll / slip / slide, multicam, nested sequences.
+- **Templates that do the work.** Eight built-in templates (YouTube intro / end screen, vertical
+  shorts, tutorial, slideshow, quote card, lower third, cinematic title) with drop-in media
+  placeholders and a quick-edit panel.
+- **Bilingual.** Turkish and English interface; the language follows your system on first launch.
+
+## Features
+
+| | |
+|---|---|
+| **Editing** | Magnetic main track, linked audio / video, J / L cuts, source monitor, insert / overwrite, lift / extract, replace edit, groups, subclips, markers with notes, search in sequence |
+| **Motion** | Keyframes with bezier curves, speed graph editor, speed ramps, motion blur, parenting, guides and smart snapping, in / out / loop animations, text animators, karaoke captions |
+| **Color** | Dedicated Color workspace: lift / gamma / gain wheels, curves, HSL secondary, LUTs, log / HDR sources, HDR10 / HLG export; waveform, RGB parade, vectorscope, histogram |
+| **Audio** | Mixer with buses, EQ / compressor / limiter / reverb / de-esser, CLAP plug-ins, LUFS metering and normalization, spectral noise reduction, beat detection |
+| **Smart tools** | Automatic captions (whisper.cpp), scene detection, silence removal, auto reframe, motion and planar tracking, stabilization |
+| **Capture** | Screen recording with webcam overlay, cursor highlight and click effects |
+| **Export** | H.264 / H.265 / VP9 / AV1 / ProRes / GIF, MP3 / WAV / AAC / FLAC / Opus, hardware encoding, smart render, background export queue, per-marker chapters |
+| **Interchange** | OpenTimelineIO, FCP 7 XML and EDL import / export; SRT / VTT / ASS subtitles |
+| **Extensible** | WGSL effect plug-ins and a Rhai scripting console |
+
+<table>
+  <tr>
+    <td><img src="docs/screenshots/color.png" alt="Color workspace"></td>
+    <td><img src="docs/screenshots/export.png" alt="Export dialog"></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/templates.png" alt="Templates"></td>
+    <td><img src="docs/screenshots/palette.png" alt="Command palette"></td>
+  </tr>
+</table>
+
+## Download
+
+Get the latest build from the [Releases](https://github.com/koronerap/Regina/releases) page.
+
+| Platform | Package | Notes |
+|---|---|---|
+| Windows 10 / 11 (x64) | `Regina-<version>-x64.msi` or portable `-win64.zip` | Includes FFmpeg. |
+| Linux (x86_64) | `Regina-<version>-linux-x86_64.tar.gz` | Run `./regina`. Needs Vulkan or OpenGL drivers. |
+| macOS (Apple silicon) | `Regina-<version>-darwin-arm64.tar.gz` | Needs FFmpeg from Homebrew: `brew install ffmpeg`. |
+
+Linux and macOS builds are produced by CI and are less tested than the Windows build.
+An Android port is being prepared; see [docs/android.md](docs/android.md).
+
+## Building from source
+
+Requirements: Rust (stable, 2024 edition), clang, and the FFmpeg development libraries that the
+setup scripts download.
+
+**Windows** (Visual Studio C++ build tools; .NET SDK 8+ for the MSI):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\setup-dev.ps1
+cargo run --release
+powershell -ExecutionPolicy Bypass -File scripts\package-msi.ps1   # MSI + portable ZIP in dist\
+```
+
+**Linux / macOS:**
+
+```bash
+./scripts/setup-dev.sh
+source ~/.local/share/regina-dev/env.sh
+cargo run --release
+./scripts/package.sh            # dist/Regina-<version>-<os>-<arch>.tar.gz
+```
+
+**Tests** run headless (no window, no audio device), including layout checks that make sure no
+control overlaps or gets clipped at 1280×720, 1600×1000 and 1920×1080 in every language:
+
+```bash
+cargo test --workspace
+```
+
+## Architecture
+
+| Crate | Responsibility |
+|---|---|
+| `regina-core` | Pure data model: time, projects, clips, keyframes, edit operations, color spaces, interchange formats |
+| `regina-media` | FFmpeg: probing, frame-accurate (hardware) decoding, audio conversion, 10-bit / HDR encoding, smart render |
+| `regina-render` | wgpu compositor, effect / color / transition shaders, masks, WGSL plug-ins, text and shapes |
+| `regina-audio` | Mixing, buses, DSP effects, LUFS metering, CLAP hosting, cpal output |
+| `regina-engine` | Playback, frame cache, export, recording, scopes, motion analysis, render cache, scripting |
+| `regina-app` | The egui user interface |
+
+## Contributing
+
+Issues and pull requests are welcome. Please run `cargo fmt --all`,
+`cargo clippy --workspace --all-targets -- -D warnings` and `cargo test --workspace` before
+opening a pull request. Code identifiers are English; the interface strings are Turkish keys with
+English translations in `crates/regina-app/src/i18n_en*.rs`.
+
+## License
+
+Regina is free software, licensed under the [GNU General Public License v3.0 or later](LICENSE).
+Release packages bundle a GPL build of FFmpeg (libx264 / libx265). Fonts and icons: Inter and
+Fira Mono (SIL OFL 1.1), Phosphor Icons (MIT).

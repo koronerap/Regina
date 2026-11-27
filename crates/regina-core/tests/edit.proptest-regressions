@@ -1,0 +1,8 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 9e76b9669ef10035d3ff689cc9da972139447868def616f2ac6efff77a14898d # shrinks to ops = [Add { secs: 18, track: 0 }, Speed { clip: 0, speed: 0.0 }, Split { secs: 0 }, Trim { clip: 0, start: true, secs: 0 }, Speed { clip: 0, speed: 0.25 }], magnetic = false
+cc d023639632b1b5153a05110e0919d0b2276fe5273aeae98695ff5aca5e9f9914 # shrinks to ops = [Add { secs: 0, track: 0 }, Trim { clip: 0, start: true, secs: 8 }, Move { clip: 0, delta_ms: 0, shift: 0 }, Speed { clip: 0, speed: 0.0 }, Speed { clip: 0, speed: 3.04238079923054 }], magnetic = false

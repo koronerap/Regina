@@ -1,0 +1,27 @@
+[package]
+name = "regina-engine"
+description = "Regina oynatma motoru: saat, kare önbelleği, arka plan işleri, dışa aktarma"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+regina-core.workspace = true
+regina-media.workspace = true
+regina-render.workspace = true
+regina-audio.workspace = true
+crossbeam-channel.workspace = true
+parking_lot.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+dirs.workspace = true
+glam.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+cpal.workspace = true
+image.workspace = true
+rhai.workspace = true
+
+[lints]
+workspace = true

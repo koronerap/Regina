@@ -1,0 +1,78 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+  # Testlerde ses cihazı açılmaz
+  REGINA_NO_AUDIO: "1"
+
+jobs:
+  check:
+    name: Windows — fmt, clippy, test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Rust araç zinciri
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Bağımlılık önbelleği
+        uses: Swatinem/rust-cache@v2
+
+      - name: FFmpeg ve libclang önbelleği
+        uses: actions/cache@v4
+        with:
+          path: ~\AppData\Local\regina-dev\ffmpeg
+          key: ffmpeg-9.0-gpl-${{ runner.os }}
+
+      - name: Geliştirme ortamı (FFmpeg, libclang)
+        shell: pwsh
+        run: ./scripts/setup-dev.ps1
+
+      - name: Biçim denetimi
+        run: cargo fmt --all -- --check
+
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Testler
+        run: cargo test --workspace
+
+  unix:
+    name: ${{ matrix.os }} — derleme ve test
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-14]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Rust araç zinciri
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: Bağımlılık önbelleği
+        uses: Swatinem/rust-cache@v2
+
+      - name: Geliştirme ortamı
+        run: |
+          chmod +x scripts/setup-dev.sh
+          ./scripts/setup-dev.sh
+          sed -e 's/^export //' -e 's/"//g' ~/.local/share/regina-dev/env.sh | sed 's/:\${[A-Z_]*:-}//' >> "$GITHUB_ENV"
+
+      - name: Derleme
+        run: cargo build --workspace --all-targets
+
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Testler (GPU yoksa GPU testleri kendini atlar)
+        run: cargo test --workspace

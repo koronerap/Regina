@@ -1,0 +1,23 @@
+[package]
+name = "regina-render"
+description = "Regina render motoru: wgpu compositor, efektler, geçişler, metin"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+regina-core.workspace = true
+regina-media.workspace = true
+eframe.workspace = true
+bytemuck.workspace = true
+glam.workspace = true
+cosmic-text.workspace = true
+tiny-skia.workspace = true
+pollster.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+parking_lot.workspace = true
+
+[lints]
+workspace = true

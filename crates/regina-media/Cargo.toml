@@ -1,0 +1,22 @@
+[package]
+name = "regina-media"
+description = "Regina medya katmanı: FFmpeg ile probe, decode, encode"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+regina-core.workspace = true
+ffmpeg-next.workspace = true
+image.workspace = true
+memmap2.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+anyhow.workspace = true
+tracing-subscriber.workspace = true
+
+[lints]
+workspace = true
