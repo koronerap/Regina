@@ -208,7 +208,7 @@ mod dl {
             let wide: Vec<u16> = path.as_os_str().encode_wide().chain(std::iter::once(0)).collect();
             // SAFETY: NUL sonlu geniş dize.
             let h = unsafe { LoadLibraryW(wide.as_ptr()) };
-            (!h.is_null()).then_some(Library(h))
+            if h.is_null() { None } else { Some(Library(h)) }
         }
 
         pub fn symbol(&self, name: &[u8]) -> *mut c_void {
@@ -260,7 +260,7 @@ mod dl {
             let p = CString::new(binary_path(path).to_string_lossy().as_bytes()).ok()?;
             // SAFETY: NUL sonlu yol.
             let h = unsafe { dlopen(p.as_ptr(), RTLD_NOW) };
-            (!h.is_null()).then_some(Library(h))
+            if h.is_null() { None } else { Some(Library(h)) }
         }
 
         pub fn symbol(&self, name: &[u8]) -> *mut c_void {
