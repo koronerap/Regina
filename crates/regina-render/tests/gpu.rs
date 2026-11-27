@@ -507,7 +507,13 @@ fn new_effects_run_and_behave() {
         EffectKind::Mirror,
         EffectKind::Tile,
     ] {
-        let out = render_effect(&mut r, effect(kind, &[]));
+        // Yakınlaştırma bulanıklığı merkezli doğrusal gradyanda zayıftır (değişim GPU'ya göre
+        // eşiğin altında kalabilir): güçlü ve köşe merkezli çalıştırılır.
+        let params: &[(&str, f32)] = match kind {
+            EffectKind::ZoomBlur => &[("amount", 1.0), ("center_x", 0.0), ("center_y", 0.0)],
+            _ => &[],
+        };
+        let out = render_effect(&mut r, effect(kind, params));
         assert_eq!(out.len(), base.len(), "{kind:?}");
         let diff = out
             .iter()
