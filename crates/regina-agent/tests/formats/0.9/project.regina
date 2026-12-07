@@ -1,0 +1,399 @@
+{
+  "format_version": 2,
+  "name": "Biçim örneği",
+  "settings": {
+    "width": 1920,
+    "height": 1080,
+    "fps": {
+      "num": 30,
+      "den": 1
+    },
+    "sample_rate": 48000,
+    "background": {
+      "r": 0.0,
+      "g": 0.0,
+      "b": 0.0,
+      "a": 1.0
+    },
+    "linear_light": false
+  },
+  "media": [],
+  "sequence": {
+    "id": "44e5077b-3a9d-473c-8875-5f0e21e3e45d",
+    "name": "Sekans 1",
+    "video_tracks": [
+      {
+        "id": "403e7e9e-5b5b-402c-81b6-0114b00d2bd6",
+        "kind": "Video",
+        "name": "V1",
+        "muted": false,
+        "hidden": false,
+        "locked": false,
+        "solo": false,
+        "sync_lock": true,
+        "volume_db": 0.0,
+        "pan": 0.0,
+        "clips": [],
+        "transitions": []
+      },
+      {
+        "id": "3dfaad3d-4fce-4e07-816f-6794d4f88e32",
+        "kind": "Video",
+        "name": "V2",
+        "muted": false,
+        "hidden": false,
+        "locked": false,
+        "solo": false,
+        "sync_lock": true,
+        "volume_db": 0.0,
+        "pan": 0.0,
+        "clips": [
+          {
+            "id": "5e090044-bdbd-4c02-9d3c-e3c734c721e1",
+            "name": "Renk",
+            "source": {
+              "Color": {
+                "r": 0.9,
+                "g": 0.2,
+                "b": 0.1,
+                "a": 1.0
+              }
+            },
+            "start": 0,
+            "duration": 2116800000,
+            "source_in": 0,
+            "speed": 1.0,
+            "reverse": false,
+            "preserve_pitch": true,
+            "link": null,
+            "enabled": true,
+            "label_color": null,
+            "transform": {
+              "position": {
+                "value": [
+                  0.0,
+                  0.0
+                ]
+              },
+              "scale": {
+                "value": [
+                  1.0,
+                  1.0
+                ]
+              },
+              "scale_linked": true,
+              "rotation": {
+                "value": 0.0
+              },
+              "anchor": [
+                0.5,
+                0.5
+              ],
+              "flip_h": false,
+              "flip_v": false
+            },
+            "opacity": {
+              "value": 1.0
+            },
+            "blend": "Normal",
+            "crop": {
+              "left": {
+                "value": 0.0
+              },
+              "right": {
+                "value": 0.0
+              },
+              "top": {
+                "value": 0.0
+              },
+              "bottom": {
+                "value": 0.0
+              },
+              "radius": 0.0,
+              "feather": 0.0,
+              "ellipse": false
+            },
+            "fit": "Fit",
+            "effects": [],
+            "anim_in": null,
+            "anim_out": null,
+            "cursor_fx": null,
+            "volume_db": {
+              "value": 0.0
+            },
+            "muted": false,
+            "fade_in": 0,
+            "fade_out": 0,
+            "duck_target": false,
+            "normalize_gain_db": 0.0,
+            "denoise": 0.0,
+            "clip_gain_db": 0.0,
+            "audio_pan": 0.0,
+            "channel_map": "Stereo",
+            "invert_phase": false
+          },
+          {
+            "id": "235ae62d-2306-4c8c-9454-f503dfc021f6",
+            "name": "Renk",
+            "source": {
+              "Color": {
+                "r": 0.1,
+                "g": 0.3,
+                "b": 0.9,
+                "a": 1.0
+              }
+            },
+            "start": 2116800000,
+            "duration": 1411200000,
+            "source_in": 0,
+            "speed": 1.0,
+            "reverse": false,
+            "preserve_pitch": true,
+            "link": null,
+            "enabled": true,
+            "label_color": null,
+            "transform": {
+              "position": {
+                "value": [
+                  0.0,
+                  0.0
+                ]
+              },
+              "scale": {
+                "value": [
+                  1.0,
+                  1.0
+                ]
+              },
+              "scale_linked": true,
+              "rotation": {
+                "value": 0.0
+              },
+              "anchor": [
+                0.5,
+                0.5
+              ],
+              "flip_h": false,
+              "flip_v": false
+            },
+            "opacity": {
+              "value": 1.0
+            },
+            "blend": "Normal",
+            "crop": {
+              "left": {
+                "value": 0.0
+              },
+              "right": {
+                "value": 0.0
+              },
+              "top": {
+                "value": 0.0
+              },
+              "bottom": {
+                "value": 0.0
+              },
+              "radius": 0.0,
+              "feather": 0.0,
+              "ellipse": false
+            },
+            "fit": "Fit",
+            "effects": [],
+            "anim_in": null,
+            "anim_out": null,
+            "cursor_fx": null,
+            "volume_db": {
+              "value": 0.0
+            },
+            "muted": false,
+            "fade_in": 0,
+            "fade_out": 0,
+            "duck_target": false,
+            "normalize_gain_db": 0.0,
+            "denoise": 0.0,
+            "clip_gain_db": 0.0,
+            "audio_pan": 0.0,
+            "channel_map": "Stereo",
+            "invert_phase": false
+          }
+        ],
+        "transitions": []
+      },
+      {
+        "id": "00e07b62-0a9a-43df-8214-8158579c347f",
+        "kind": "Video",
+        "name": "V3",
+        "muted": false,
+        "hidden": false,
+        "locked": false,
+        "solo": false,
+        "sync_lock": true,
+        "volume_db": 0.0,
+        "pan": 0.0,
+        "clips": [
+          {
+            "id": "0fb92ea1-c458-4f91-999c-a6df73fd6aa1",
+            "name": "Regina 0.9",
+            "source": {
+              "Text": {
+                "text": "Regina 0.9",
+                "font_family": "Sans",
+                "font_size": 72.0,
+                "color": {
+                  "r": 1.0,
+                  "g": 1.0,
+                  "b": 1.0,
+                  "a": 1.0
+                },
+                "bold": true,
+                "italic": false,
+                "align": "Center",
+                "line_height": 1.2,
+                "letter_spacing": 0.0,
+                "wrap_width": null,
+                "outline": null,
+                "shadow": {
+                  "color": {
+                    "r": 0.0,
+                    "g": 0.0,
+                    "b": 0.0,
+                    "a": 0.6
+                  },
+                  "offset": [
+                    3.0,
+                    3.0
+                  ],
+                  "blur": 6.0
+                },
+                "background": null,
+                "arc": 0.0
+              }
+            },
+            "start": 352800000,
+            "duration": 1411200000,
+            "source_in": 0,
+            "speed": 1.0,
+            "reverse": false,
+            "preserve_pitch": true,
+            "link": null,
+            "enabled": true,
+            "label_color": null,
+            "transform": {
+              "position": {
+                "value": [
+                  0.0,
+                  0.0
+                ]
+              },
+              "scale": {
+                "value": [
+                  1.0,
+                  1.0
+                ]
+              },
+              "scale_linked": true,
+              "rotation": {
+                "value": 0.0
+              },
+              "anchor": [
+                0.5,
+                0.5
+              ],
+              "flip_h": false,
+              "flip_v": false
+            },
+            "opacity": {
+              "value": 1.0
+            },
+            "blend": "Normal",
+            "crop": {
+              "left": {
+                "value": 0.0
+              },
+              "right": {
+                "value": 0.0
+              },
+              "top": {
+                "value": 0.0
+              },
+              "bottom": {
+                "value": 0.0
+              },
+              "radius": 0.0,
+              "feather": 0.0,
+              "ellipse": false
+            },
+            "fit": "Fit",
+            "effects": [],
+            "anim_in": null,
+            "anim_out": null,
+            "cursor_fx": null,
+            "volume_db": {
+              "value": 0.0
+            },
+            "muted": false,
+            "fade_in": 0,
+            "fade_out": 0,
+            "duck_target": false,
+            "normalize_gain_db": 0.0,
+            "denoise": 0.0,
+            "clip_gain_db": 0.0,
+            "audio_pan": 0.0,
+            "channel_map": "Stereo",
+            "invert_phase": false
+          }
+        ],
+        "transitions": []
+      }
+    ],
+    "audio_tracks": [
+      {
+        "id": "63cb65fb-4edb-4d26-8f68-c0447ba09612",
+        "kind": "Audio",
+        "name": "A1",
+        "muted": false,
+        "hidden": false,
+        "locked": false,
+        "solo": false,
+        "sync_lock": true,
+        "volume_db": 0.0,
+        "pan": 0.0,
+        "clips": [],
+        "transitions": []
+      },
+      {
+        "id": "f157381a-d41a-4768-9bbe-ee9af680f444",
+        "kind": "Audio",
+        "name": "A2",
+        "muted": false,
+        "hidden": false,
+        "locked": false,
+        "solo": false,
+        "sync_lock": true,
+        "volume_db": 0.0,
+        "pan": 0.0,
+        "clips": [],
+        "transitions": []
+      }
+    ],
+    "markers": [
+      {
+        "id": "142ce653-4a55-4c63-bf31-dcb4609bf4e2",
+        "time": 705600000,
+        "name": "Giriş",
+        "color": {
+          "r": 0.95,
+          "g": 0.75,
+          "b": 0.2,
+          "a": 1.0
+        },
+        "note": "biçim örneği"
+      }
+    ],
+    "magnetic_main_track": false,
+    "master": {
+      "volume_db": 0.0
+    }
+  },
+  "sequences": []
+}

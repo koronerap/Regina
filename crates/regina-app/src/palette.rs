@@ -199,6 +199,7 @@ fn cmd_icon(cmd: Cmd) -> &'static str {
         CropTool => icons::CROP,
         ToggleRulers => icons::RULER,
         CommandPalette => icons::COMMAND,
+        Assistant => icons::ASSISTANT,
         GroupClips => icons::GROUP,
         UngroupClips => icons::UNGROUP,
         ReplaceEdit => icons::REPLACE,

@@ -127,6 +127,23 @@ impl ReginaApp {
                                 .map(|n| n.to_string_lossy().to_string())
                                 .unwrap_or_else(|| tr("Dosya seçilmedi").to_string());
                             ui.label(RichText::new(name).size(theme::SIZE_SMALL));
+                            // Ortak kitaplıktaki LUT'lar
+                            let base = crate::library::dir(crate::library::LibKind::Luts);
+                            let luts =
+                                crate::library::list_in(&base, crate::library::LibKind::Luts);
+                            if !luts.is_empty() {
+                                egui::ComboBox::from_id_salt(("lut-library", i))
+                                    .selected_text(tr("Kitaplık"))
+                                    .show_ui(ui, |ui| {
+                                        for p in &luts {
+                                            let on = e.resource.as_deref() == Some(p.as_path());
+                                            let n = crate::library::display_name(&base, p);
+                                            if ui.selectable_label(on, n).clicked() {
+                                                e.resource = Some(p.clone());
+                                            }
+                                        }
+                                    });
+                            }
                             if ui.button(tr("LUT seç…")).clicked() {
                                 if let Some(p) = crate::fsdialog::FileDialog::new()
                                     .add_filter("LUT", &["cube"])

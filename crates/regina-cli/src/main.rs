@@ -11,6 +11,8 @@
 //! regina-cli audio-info podcast.wav
 //! regina-cli audio-apply podcast.wav temizlik.json --out podcast-temiz.mp3
 //! regina-cli audio-batch kayitlar/ temizlik.json --out temiz/ --format flac
+//! regina-cli session-apply sarki.raudio duzenleme.json --bpm 96
+//! regina-cli session-render sarki.raudio --out sarki.wav --tail 2
 //! regina-cli run proje.regina betik.rhai
 //! regina-cli apply proje.regina komutlar.json --dry-run
 //! regina-cli call timeline_list '{"track": "V1"}' --project proje.regina
@@ -54,6 +56,15 @@ Komutlar:
                                     flac, mp3, m4a, ogg)
   audio-batch <klasör|dosya...> <komutlar.json> --out KLASÖR [--format F]
                                     Aynı ses komutlarını birçok dosyaya uygula
+  session-info <oturum.raudio>      Çok kanallı oturum özeti ve karışım ölçümü (JSON)
+  session-apply <oturum.raudio> <komutlar.json> [--out OTURUM] [--dry-run]
+                [--bpm N] [--rate HZ]
+                                    JSON oturum komutlarını uygula ve kaydet; dosya yoksa
+                                    yeni oturum açılır (tempo --bpm, hız --rate)
+  session-render <oturum.raudio> (--out KARIŞIM | --stems KLASÖR) [--from S] [--to S]
+                 [--tail S] [--format F] [--bypass-master]
+                                    Karışımı ya da kanal başına stem'leri dışa aktar
+                                    (wav, flac, mp3, m4a, ogg)
   run <proje> <betik.rhai> [--dry-run]
                                     Rhai betiği çalıştır (değişiklikler kaydedilir)
   apply <proje> <komutlar.json> [--dry-run]
@@ -80,8 +91,12 @@ struct Args {
 }
 
 /// Değer alan seçenekler.
-const VALUED: [&str; 15] = [
+const VALUED: [&str; 19] = [
     "--format",
+    "--bpm",
+    "--rate",
+    "--tail",
+    "--stems",
     "--bitrate",
     "--time",
     "--out",
@@ -375,6 +390,88 @@ fn run(raw: Vec<String>) -> Result<(), String> {
             }
             let mut s = HeadlessSession::default();
             print_output(&call(&mut s, "wave_batch", args)?);
+        }
+        "session-info" => {
+            let input = PathBuf::from(p(1, "oturum")?);
+            let mut s = HeadlessSession::default();
+            let info = call(&mut s, "daw_open", json!({"path": input}))?;
+            let parse = |o: &ToolOutput| -> Value {
+                o.content
+                    .iter()
+                    .find_map(|c| match c {
+                        Content::Text { text } => serde_json::from_str(text).ok(),
+                        _ => None,
+                    })
+                    .unwrap_or(Value::Null)
+            };
+            let info = parse(&info);
+            let analysis = if info["duration"].as_f64().is_some_and(|d| d > 0.0) {
+                parse(&call(&mut s, "daw_analyze", json!({}))?)
+            } else {
+                Value::Null
+            };
+            let v = json!({"info": info, "analysis": analysis});
+            println!("{}", serde_json::to_string_pretty(&v).unwrap_or_default());
+        }
+        "session-apply" => {
+            let input = PathBuf::from(p(1, "oturum")?);
+            let commands = read_commands(&p(2, "komut dosyası")?)?;
+            let mut s = HeadlessSession::default();
+            if input.exists() {
+                call(&mut s, "daw_open", json!({"path": input}))?;
+            } else {
+                let name = input
+                    .file_stem()
+                    .map(|n| n.to_string_lossy().to_string())
+                    .unwrap_or_else(|| "Oturum".into());
+                let mut args = json!({"name": name, "tracks": 0});
+                if let Some(b) = a.num::<f64>("--bpm")? {
+                    args["bpm"] = json!(b);
+                }
+                if let Some(r) = a.num::<u32>("--rate")? {
+                    args["sample_rate"] = json!(r);
+                }
+                call(&mut s, "daw_new", args)?;
+            }
+            let dry = a.has("--dry-run");
+            print_output(&call(
+                &mut s,
+                "daw_apply",
+                json!({"commands": commands, "dry_run": dry}),
+            )?);
+            if !dry {
+                let target = a.get("--out").map(PathBuf::from).unwrap_or(input);
+                print_output(&call(&mut s, "daw_save", json!({"path": target}))?);
+            }
+        }
+        "session-render" => {
+            let input = PathBuf::from(p(1, "oturum")?);
+            let mut s = HeadlessSession::default();
+            call(&mut s, "daw_open", json!({"path": input}))?;
+            let mut args = match (a.get("--out"), a.get("--stems")) {
+                (Some(o), None) => json!({"path": o}),
+                (None, Some(d)) => {
+                    let mut v = json!({"stems_dir": d});
+                    if let Some(f) = a.get("--format") {
+                        v["format"] = json!(f);
+                    }
+                    v
+                }
+                _ => return Err("--out KARIŞIM ya da --stems KLASÖR verin".into()),
+            };
+            if let Some(t) = a.num::<f64>("--from")? {
+                args["start"] = json!(t);
+            }
+            if let Some(t) = a.num::<f64>("--to")? {
+                args["end"] = json!(t);
+            }
+            if let Some(t) = a.num::<f64>("--tail")? {
+                args["tail"] = json!(t);
+            }
+            if a.has("--bypass-master") {
+                args["bypass_master"] = json!(true);
+            }
+            print_output(&call(&mut s, "daw_export", args)?);
         }
         "run" => {
             let mut s = open(&p(1, "proje")?)?;

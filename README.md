@@ -5,8 +5,8 @@
 <h1 align="center">Regina</h1>
 
 <p align="center">
-  <b>A fast, native video, image and audio editor written in Rust.</b><br>
-  Starts as simple as CapCut, grows into professional editing, color, images and audio.
+  <b>A fast, native video, image, audio and music editor written in Rust.</b><br>
+  Starts as simple as CapCut, grows into professional editing, color, images, audio and music.
 </p>
 
 <p align="center">
@@ -38,16 +38,20 @@
 | **Editing** | Magnetic main track, linked audio / video, J / L cuts, source monitor, insert / overwrite, lift / extract, replace edit, groups, subclips, markers with notes, search in sequence |
 | **Motion** | Keyframes with bezier curves, speed graph editor, speed ramps, motion blur, parenting, guides and smart snapping, in / out / loop animations, text animators, karaoke captions |
 | **Color** | Dedicated Color workspace: lift / gamma / gain wheels, curves, HSL secondary, LUTs, log / HDR sources, HDR10 / HLG export; waveform, RGB parade, vectorscope, histogram |
-| **Audio** | Mixer with buses, EQ / compressor / limiter / reverb / de-esser, CLAP plug-ins, LUFS metering and normalization, spectral noise reduction, beat detection |
+| **Audio** | Mixer with buses, EQ / compressor / limiter / reverb / de-esser, CLAP and VST3 plug-ins, LUFS metering and normalization, spectral noise reduction, beat detection |
 | **Smart tools** | Automatic captions (whisper.cpp), scene detection, silence removal, auto reframe, motion and planar tracking, stabilization |
 | **Images** | Layered raster editor in the same window: pixel, text, fill, group and non-destructive adjustment layers, layer styles (shadows, glows, overlays, bevel, stroke), 27 blend modes, masks and clipping; selections (marquee, lasso, magic wand, quick select, refine edge, quick mask); brush / eraser with stroke smoothing, bucket, gradient; retouching (spot healing, healing brush, clone stamp, dodge / burn, blur / sharpen, content-aware fill); free transform, perspective, warp and liquify; adjustments, filters and `.cube` LUTs; rulers, guides, snapping and pixel grid; recordable actions and batch processing; ICC color management (sRGB working space); `.rimage`, OpenRaster, PSD (read and write) and SVG |
 | **Vector** | Vector layers inside the same image document (Pixel / Vector / Export personas): pen, curvature pen, pencil with curve fitting, rectangle / ellipse / polygon / star / line, node editing, boolean union / subtract / intersect / exclude, align and distribute, smart guides and snapping, multiple fills and strokes (gradients, dashes, arrowheads), SVG import, SVG / PDF export, export slices at @1x / @2x |
 | **Audio editor** | Sample-accurate waveform editor in the same window for long recordings (smooth zoom on hour-long files): cut / copy / paste, curved fades, gain, normalize, loudness matching (LUFS with a true-peak ceiling), spectrogram with spectral box editing, noise / hum / click / clipping repair, time stretch and pitch shift, a non-destructive effect rack with live preview, recording with punch-in, markers and regions, batch processing, "Edit in audio editor" for timeline clips; `.raudio`, WAV, FLAC, MP3, AAC and Opus |
+| **Music (DAW)** | Multitrack sessions in the same window: audio, instrument, bus and folder tracks, a tempo map with time signature changes and a bar / beat grid, clips with trims, fades, crossfades and time stretch, loop recording into takes with punch-in, a metronome and count-in, a mixer with inserts (built-in effects, CLAP and VST3 plug-ins with delay compensation), sends, sidechain and routing, automation with read / touch / latch / write modes, track freeze, a linked video for scoring, and mixdown or stem export |
+| **MIDI and instruments** | Piano roll (draw, select, erase, split, merge, quantize with swing, legato, humanize, snap to key, chord helper and chord progressions, ghost notes, velocity and CC lanes) and a step sequencer for drums; built-in subtractive synth, sampler and drum machine with presets, or CLAP / VST3 instruments; MIDI keyboard input and recording; linked clips and patterns; Standard MIDI File import and export; audio warping to the song tempo with tempo detection, and beat slicing into a sampler |
 | **Capture** | Screen recording with webcam overlay, cursor highlight and click effects |
 | **Export** | H.264 / H.265 / VP9 / AV1 / ProRes / GIF, MP3 / WAV / AAC / FLAC / Opus, hardware encoding, smart render, background export queue, per-marker chapters |
 | **Interchange** | OpenTimelineIO, FCP 7 XML and EDL import / export; SRT / VTT / ASS subtitles |
 | **Extensible** | WGSL effect plug-ins and a Rhai scripting console |
-| **AI agents** | Built-in MCP server: Claude and other agents can read the timeline, an image's layers and vector shapes or an audio file's loudness, apply edits as undoable steps, render frames, images, waveforms and spectrograms and export, live in the open app with your permission or headless on files |
+| **Round trips** | "Edit in image / audio editor" from the timeline with editing badges, "Back to video" and "Break link", reload or conflict handling when a file changes in another app, and "Place mix in video" from a music session (updated in place when you change the music); a shared library folder for LUTs, fonts and audio samples |
+| **Assistant** | An in-app chat panel (Ctrl+Shift+A) that connects to Claude with your own Anthropic API key and uses the same tools as external agents on your open documents; reads freely, asks before every edit, shows the images it sends |
+| **AI agents** | Built-in MCP server: Claude and other agents can read the timeline, an image's layers and vector shapes, an audio file's loudness or a multitrack session's mix, apply edits as undoable steps, render frames, images, waveforms and spectrograms and export, live in the open app with your permission or headless on files |
 
 <table>
   <tr>
@@ -73,6 +77,17 @@ Get the latest build from the [Releases](https://github.com/koronerap/Regina/rel
 Linux and macOS builds are produced by CI and are less tested than the Windows build.
 An Android port is being prepared; see [docs/android.md](docs/android.md).
 
+## Assistant
+
+**View → Assistant** (Ctrl+Shift+A) opens a chat panel on the right. It talks to Claude through
+the Messages API with your own Anthropic account: paste an API key from
+[console.anthropic.com](https://console.anthropic.com) (stored encrypted with Windows DPAPI) or
+set `ANTHROPIC_API_KEY`. Regina ships no key and sends nothing until you write a message. The
+assistant uses the same tools as MCP agents (video, image, audio and music groups load on
+demand), reads without asking, and shows an approval card before every edit or file write; each
+change is one undoable step. The model (Claude Opus 5.5 by default) and whether tool images are
+sent are under **Settings → AI agents**.
+
 ## AI agents (MCP)
 
 Regina includes an [MCP](https://modelcontextprotocol.io) server, `regina-cli mcp`. With the
@@ -90,7 +105,8 @@ See [integrations/README.md](integrations/README.md) for other clients and the t
 `regina-cli` also works on its own: `info`, `render`, `export`, `convert`, `run` (Rhai),
 `apply` (JSON edit commands), `image-apply` (JSON image commands), `image-batch` (an action or
 command list on a folder of images), `audio-info`,
-`audio-apply` and `audio-batch` (JSON audio commands on one file or a folder).
+`audio-apply` and `audio-batch` (JSON audio commands on one file or a folder), and
+`session-info`, `session-apply` and `session-render` (multitrack sessions: edit, mix down, stems).
 
 ## Building from source
 
@@ -133,6 +149,7 @@ cargo test --workspace
 | `regina-doc` | Document framework shared by the editors: undo history, `.regina` / `.rimage` / `.raudio` packages |
 | `regina-image` | Image document model: layers, commands, actions and batch processing, `.rimage` / OpenRaster / PSD files |
 | `regina-wave` | Audio document model: chunked samples with peak summaries, edit commands, loudness and spectrum analysis, `.raudio` / WAV and FFmpeg formats, batch processing |
+| `regina-seq` | Multitrack session (DAW): tempo map, tracks and clips, MIDI patterns and notes, built-in instruments, mixer routing, automation, a lock-free real-time graph with plug-in delay compensation, audio and MIDI recording, warping and slicing, Standard MIDI Files, mixdown and freeze, CLAP / VST3 hosting |
 | `regina-raster` | Pixel engine: sparse tiled images, selections, 27 blend modes, brushes, fills, transforms, liquify, retouching, layer effects, adjustments, filters, ICC color management |
 | `regina-agent` | Agent kit: tool catalog and JSON schemas, MCP server, headless session, live app bridge |
 | `regina-cli` | Command-line tool and MCP server |

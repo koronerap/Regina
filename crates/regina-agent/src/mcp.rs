@@ -22,7 +22,13 @@ image_list, image_info, image_apply (layers, selections, painting, adjustments, 
 coordinates, colors 0..255), image_render and image_save. Audio documents (waveform editor) \
 use wave_list, wave_info, wave_analyze (LUFS, peaks, silences), wave_waveform_image, \
 wave_spectrogram_image, wave_apply (cuts, fades, loudness, effects, repair, stretch, markers; \
-times in seconds) and wave_save. Never export or overwrite files the user did not ask for.";
+times in seconds) and wave_save. Multitrack music sessions (DAW) use daw_list, daw_info, \
+daw_track, daw_analyze, daw_mix_image, daw_apply (tracks, clips, mixer, effects, sends, tempo, \
+automation; instruments, MIDI clips, notes and chords; positions in seconds or bars), daw_notes, \
+daw_music_reference and daw_save / daw_export / daw_export_midi. To score a video, daw_export the \
+mix to a WAV, media_import it and place it with video_apply; after changing the music, export to the \
+same path and media_import it again to refresh the clip. regina_tools searches this catalog by \
+keyword or group. Never export or overwrite files the user did not ask for.";
 
 pub trait Backend {
     fn tools(&self) -> Vec<Value> {

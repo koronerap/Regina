@@ -369,6 +369,10 @@ pub struct ImageTab {
     pub focus_text: bool,
     /// Video projesindeki varlık ("Görselde düzenle").
     pub linked_asset: Option<regina_core::AssetId>,
+    /// Dosyanın son bilinen değiştirilme zamanı (dış değişiklik denetimi).
+    pub disk_stamp: Option<std::time::SystemTime>,
+    /// Dosya başka bir uygulamada değişti, sekmede kaydedilmemiş değişiklik var.
+    pub conflict: bool,
     /// Süren serbest dönüştürme (Ctrl+T).
     pub xform: Option<canvas::FreeTransform>,
     /// Etkin vektör katmanında seçili şekiller.
@@ -397,6 +401,7 @@ pub struct ImageTab {
 
 impl ImageTab {
     pub fn new(uid: u64, doc: ImageDoc, path: Option<PathBuf>) -> Self {
+        let disk_stamp = path.as_deref().and_then(crate::links::file_stamp);
         ImageTab {
             uid,
             doc,
@@ -414,6 +419,8 @@ impl ImageTab {
             cursor: None,
             focus_text: false,
             linked_asset: None,
+            disk_stamp,
+            conflict: false,
             xform: None,
             vsel: Vec::new(),
             vnode: None,
@@ -790,6 +797,8 @@ impl ReginaApp {
                     && tab.doc.layer_count() > 1;
                 tab.path = Some(path.to_path_buf());
                 tab.history.mark_saved();
+                tab.disk_stamp = crate::links::file_stamp(path);
+                tab.conflict = false;
                 let linked = tab.linked_asset;
                 self.prefs.add_recent_image(path);
                 if flattened {

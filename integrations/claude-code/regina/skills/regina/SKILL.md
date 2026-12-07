@@ -1,11 +1,11 @@
 ---
 name: regina
-description: Use when the user wants to work with Regina, the video, image and audio editor, through its MCP tools (regina_status, project_info, timeline_list, video_apply, render_frame, export_video...). Covers connecting, live vs headless mode, the safe read-plan-apply-verify loop, and permissions.
+description: Use when the user wants to work with Regina, the video, image, audio and music (DAW) editor, through its MCP tools (regina_status, project_info, timeline_list, video_apply, render_frame, export_video...). Covers connecting, live vs headless mode, the safe read-plan-apply-verify loop, and permissions.
 ---
 
 # Working with Regina
 
-Regina is a desktop editor for video, images and audio. It exposes its
+Regina is a desktop editor for video, images, audio and multitrack music sessions. It exposes its
 editing model to agents through the `regina` MCP server, which is the `regina-cli mcp` command.
 
 ## Modes
@@ -70,10 +70,13 @@ regina-cli image-apply photo.png commands.json --out photo.rimage
 regina-cli audio-info interview.wav
 regina-cli audio-apply interview.wav cleanup.json --out interview.mp3
 regina-cli audio-batch recordings/ cleanup.json --out cleaned/ --format flac
+regina-cli session-apply song.raudio arrange.json --bpm 92
+regina-cli session-render song.raudio --out song.wav --tail 2
 ```
 
 For timeline editing recipes, see the `regina-video` skill. For still images and vector
 graphics (layers, selections, painting, adjustments, filters, shapes, SVG, slices), see the
 `regina-image` skill. For audio files
 (cuts, loudness, noise and hum removal, effects, markers, batch processing), see the
-`regina-audio` skill.
+`regina-audio` skill. For multitrack songs and soundtracks (tracks, clips, mixer, buses, tempo,
+automation, mixdown and stems), see the `regina-music` skill.

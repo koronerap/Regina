@@ -240,6 +240,16 @@ impl ReginaApp {
                 self.open_wave_dialog();
             }
         });
+        // Çok kanallı ses oturumu (Faz 14)
+        if ui
+            .add(
+                egui::Button::new(icons::label(icons::MUSIC, tr("Yeni ses oturumu (DAW)…")))
+                    .min_size(vec2(bw, 32.0)),
+            )
+            .clicked()
+        {
+            self.new_session_dialog();
+        }
         if ui
             .add(
                 egui::Button::new(RichText::new(icons::label(icons::RECORD, tr("Ekran kaydı"))))

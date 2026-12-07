@@ -22,6 +22,7 @@ regina-doc.workspace = true
 regina-image.workspace = true
 regina-raster.workspace = true
 regina-wave.workspace = true
+regina-seq.workspace = true
 eframe.workspace = true
 egui.workspace = true
 egui_dock.workspace = true
@@ -37,6 +38,10 @@ dirs.workspace = true
 image.workspace = true
 
 # Linux'ta winit en az bir pencere arka ucu ister
+[target.'cfg(windows)'.dependencies]
+# Asistan anahtarı: DPAPI ile kullanıcıya özel şifreleme
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Security_Cryptography"] }
+
 [target.'cfg(target_os = "linux")'.dependencies]
 eframe = { workspace = true, features = ["x11", "wayland"] }
 

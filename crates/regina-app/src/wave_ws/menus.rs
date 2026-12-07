@@ -300,6 +300,7 @@ impl ReginaApp {
     }
 
     fn wave_view_menu(&mut self, ui: &mut Ui) {
+        self.assistant_menu_item(ui);
         for (m, label) in [
             (ViewMode::Waveform, tr("Dalga formu")),
             (ViewMode::Spectral, tr("Spektrogram")),

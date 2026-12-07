@@ -212,15 +212,17 @@ pub fn compressor_gain(level_db: f32, threshold: f32, ratio: f32, knee: f32) -> 
 }
 
 impl Compressor {
-    fn process(&mut self, e: &AudioEffect, buf: &mut [f32], rate: f32) {
+    /// `key`: yan zincir (algılama bu sinyalden; yoksa girişin kendisinden).
+    fn process(&mut self, e: &AudioEffect, buf: &mut [f32], key: Option<&[f32]>, rate: f32) {
         let thr = e.param("threshold");
         let ratio = e.param("ratio");
         let knee = e.param("knee");
         let makeup = e.param("makeup");
         let att = coeff(e.param("attack"), rate);
         let rel = coeff(e.param("release"), rate);
-        for frame in buf.chunks_exact_mut(2) {
-            let peak = frame[0].abs().max(frame[1].abs());
+        for (i, frame) in buf.chunks_exact_mut(2).enumerate() {
+            let det = key.and_then(|k| k.get(i * 2..i * 2 + 2)).unwrap_or(frame);
+            let peak = det[0].abs().max(det[1].abs());
             let target = compressor_gain(lin_to_db(peak), thr, ratio, knee);
             let c = if target < self.gr { att } else { rel };
             self.gr = target + (self.gr - target) * c;
@@ -443,15 +445,16 @@ impl Default for Gate {
 }
 
 impl Gate {
-    fn process(&mut self, e: &AudioEffect, buf: &mut [f32], rate: f32) {
+    fn process(&mut self, e: &AudioEffect, buf: &mut [f32], key: Option<&[f32]>, rate: f32) {
         let thr = db_to_lin(e.param("threshold"));
         let floor = db_to_lin(e.param("range"));
         let att = coeff(e.param("attack"), rate);
         let rel = coeff(e.param("release"), rate);
         // Zarf: anlık yükselme, ~30 ms sönüm
         let decay = coeff(30.0, rate);
-        for frame in buf.chunks_exact_mut(2) {
-            let peak = frame[0].abs().max(frame[1].abs());
+        for (i, frame) in buf.chunks_exact_mut(2).enumerate() {
+            let det = key.and_then(|k| k.get(i * 2..i * 2 + 2)).unwrap_or(frame);
+            let peak = det[0].abs().max(det[1].abs());
             self.env = if peak > self.env { peak } else { self.env * decay };
             let target = if self.env >= thr { 1.0 } else { floor };
             let c = if target > self.g { att } else { rel };
@@ -509,6 +512,17 @@ impl DspBank {
 
     /// Zinciri sırayla uygular.
     pub fn process(&mut self, chain: &[AudioEffect], buf: &mut [f32], rate: u32) {
+        self.process_keyed(chain, buf, None, rate);
+    }
+
+    /// Zinciri uygular; kompresör ve kapı algılamayı `key` sinyalinden yapar (yan zincir).
+    pub fn process_keyed(
+        &mut self,
+        chain: &[AudioEffect],
+        buf: &mut [f32],
+        key: Option<&[f32]>,
+        rate: u32,
+    ) {
         let r = rate as f32;
         for e in chain.iter().filter(|e| e.enabled) {
             if e.kind == AudioEffectKind::Plugin {
@@ -536,11 +550,11 @@ impl DspBank {
                     eq.configure(e, r);
                     eq.process(buf);
                 }
-                DspState::Compressor(c) => c.process(e, buf, r),
+                DspState::Compressor(c) => c.process(e, buf, key, r),
                 DspState::Limiter(l) => l.process(e, buf, r),
                 DspState::Reverb(rv) => rv.process(e, buf),
                 DspState::DeEsser(d) => d.process(e, buf, r),
-                DspState::Gate(g) => g.process(e, buf, r),
+                DspState::Gate(g) => g.process(e, buf, key, r),
                 DspState::Denoise(d) => {
                     d.process(buf, e.param("reduction"), e.param("sensitivity"))
                 }

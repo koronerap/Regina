@@ -578,6 +578,19 @@ impl ReginaApp {
                         }
                     },
                 );
+                for kind in crate::library::LibKind::ALL {
+                    let n = crate::library::list(kind).len();
+                    let help = format!("{} {} · {}", n, tr("öğe"), kind.help());
+                    setting(ui, q, kind.label(), &help, |ui| {
+                        if ui
+                            .button(tr("Klasörü aç"))
+                            .on_hover_text(crate::library::dir(kind).display().to_string())
+                            .clicked()
+                        {
+                            crate::library::open(kind);
+                        }
+                    });
+                }
                 setting(
                     ui,
                     q,
@@ -605,6 +618,18 @@ impl ReginaApp {
                 if q.is_empty() {
                     ui.add_space(theme::SPACE_3);
                     self.agent_connect_ui(ui);
+                    ui.add_space(theme::SPACE_4);
+                    ui.label(RichText::new(tr("Uygulama içi Asistan")).family(theme::semibold()));
+                    ui.add(
+                        egui::Label::new(
+                            RichText::new(tr("Asistan, kendi Anthropic API anahtarınızla Claude'a bağlanır ve açık belgelerde aynı araçları kullanır. Düzenleme ve dosya yazma her seferinde onay ister."))
+                                .size(theme::SIZE_SMALL)
+                                .color(theme::text_dim()),
+                        )
+                        .wrap(),
+                    );
+                    ui.add_space(theme::SPACE_2);
+                    self.assistant_settings_ui(ui);
                 }
             }
         }

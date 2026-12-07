@@ -13,7 +13,9 @@ use egui::{RichText, Ui};
 use regina_agent::bridge::{BridgeRequest, BridgeServer};
 use regina_agent::image_tools::history_labels;
 use regina_agent::tools::{self, ToolClass, ToolOutput};
-use regina_agent::{ImageInfo, ImageSession, VideoSession, WaveInfo, WaveSession};
+use regina_agent::{
+    ImageInfo, ImageSession, SeqInfo, SeqSession, SeqView, VideoSession, WaveInfo, WaveSession,
+};
 use regina_core::{ClipId, MediaAsset, Project, Time};
 use regina_engine::eval::SyncProvider;
 use regina_engine::{EvalOptions, build_frame};
@@ -186,9 +188,10 @@ fn ago(at: Instant) -> String {
 }
 
 /// Araç adının arayüz karşılığı.
-fn tool_title(name: &str) -> String {
+pub(crate) fn tool_title(name: &str) -> String {
     let t = match name {
         "regina_status" => tr("Durum"),
+        "regina_tools" => tr("Araç ara"),
         "project_info" => tr("Proje bilgisi"),
         "timeline_list" => tr("Zaman çizelgesini oku"),
         "clip_get" => tr("Klip ayrıntısı"),
@@ -236,6 +239,22 @@ fn tool_title(name: &str) -> String {
         "wave_undo" => tr("Seste geri al"),
         "wave_redo" => tr("Seste yinele"),
         "wave_close" => tr("Sesi kapat"),
+        "daw_list" => tr("Oturum listesi"),
+        "daw_info" => tr("Oturum bilgisi"),
+        "daw_track" => tr("Kanal ayrıntısı"),
+        "daw_analyze" => tr("Karışımı ölç"),
+        "daw_mix_image" => tr("Karışımı çiz"),
+        "daw_apply" => tr("Oturumu düzenle"),
+        "daw_new" => tr("Yeni oturum"),
+        "daw_open" => tr("Oturum aç"),
+        "daw_save" => tr("Oturumu kaydet"),
+        "daw_export" => tr("Karışımı dışa aktar"),
+        "daw_notes" => tr("Klip notaları"),
+        "daw_music_reference" => tr("Müzik başvurusu"),
+        "daw_export_midi" => tr("MIDI dışa aktar"),
+        "daw_undo" => tr("Oturumda geri al"),
+        "daw_redo" => tr("Oturumda yinele"),
+        "daw_close" => tr("Oturumu kapat"),
         _ => return name.to_string(),
     };
     t.to_string()
@@ -256,8 +275,16 @@ impl ReginaApp {
             }
         } else if !want && self.agent.server.is_some() {
             self.agent.server = None;
-            let waiting: Vec<BridgeRequest> =
-                self.agent.pending.take().into_iter().chain(self.agent.queue.drain(..)).collect();
+            // Uygulama içi Asistanın istekleri köprüye bağlı değildir
+            let assistant = crate::assistant_ui::CLIENT;
+            let mut waiting: Vec<BridgeRequest> = Vec::new();
+            if self.agent.pending.as_ref().is_some_and(|p| p.client != assistant) {
+                waiting.extend(self.agent.pending.take());
+            }
+            let (theirs, mine): (Vec<_>, Vec<_>) =
+                self.agent.queue.drain(..).partition(|r| r.client != assistant);
+            self.agent.queue.extend(mine);
+            waiting.extend(theirs);
             for r in waiting {
                 r.respond(ToolOutput::error("Regina'da ajan erişimi kapatıldı."));
             }
@@ -269,7 +296,15 @@ impl ReginaApp {
         self.process_agent_queue();
     }
 
-    fn agent_decision(&self, class: ToolClass) -> Decision {
+    fn agent_decision(&self, client: &str, class: ToolClass) -> Decision {
+        // Uygulama içi Asistan: okuma serbest, gerisi onaylı (MCP erişim kipinden bağımsız)
+        if client == crate::assistant_ui::CLIENT {
+            return match class {
+                ToolClass::Read => Decision::Allow,
+                c if self.assistant.allowed.contains(&c) => Decision::Allow,
+                _ => Decision::Ask,
+            };
+        }
         match (self.prefs.agent_access, class) {
             (AgentAccess::Off, _) => Decision::Deny("Regina'da ajan erişimi kapalı."),
             (_, ToolClass::Read) => Decision::Allow,
@@ -293,7 +328,7 @@ impl ReginaApp {
                 req.respond(ToolOutput::error(msg));
                 continue;
             };
-            match self.agent_decision(def.class) {
+            match self.agent_decision(&req.client, def.class) {
                 Decision::Allow => self.run_agent_request(req),
                 Decision::Deny(msg) => {
                     self.log_agent(&req, def.class, EventStatus::Denied, tr_str(msg));
@@ -322,7 +357,11 @@ impl ReginaApp {
             Approval::Once => self.run_agent_request(req),
             Approval::Session => {
                 if let Some(d) = tools::find(&req.tool) {
-                    self.agent.allowed.insert(d.class);
+                    if req.client == crate::assistant_ui::CLIENT {
+                        self.assistant.allowed.insert(d.class);
+                    } else {
+                        self.agent.allowed.insert(d.class);
+                    }
                 }
                 self.run_agent_request(req);
             }
@@ -527,6 +566,10 @@ impl ReginaApp {
     /// Onay isteği: panelin açık olup olmamasından bağımsız, sağ üstte kart.
     pub(crate) fn agent_prompt_ui(&mut self, ctx: &egui::Context) {
         let Some(req) = &self.agent.pending else { return };
+        // Asistanın isteği açık panelde satır içi onaylanır
+        if req.client == crate::assistant_ui::CLIENT && self.assistant.open {
+            return;
+        }
         let def = tools::find(&req.tool);
         let title = tool_title(&req.tool);
         let class = def.map(|d| tr(d.class.label())).unwrap_or("");
@@ -589,11 +632,27 @@ impl VideoSession for AppSession<'_> {
         "live"
     }
 
+    fn workspace(&self) -> &'static str {
+        if self.app.img.is_active() {
+            "image"
+        } else if self.app.wave.is_active() {
+            "audio"
+        } else if self.app.daw.is_active() {
+            "music"
+        } else {
+            "video"
+        }
+    }
+
     fn images(&mut self) -> Option<&mut dyn ImageSession> {
         Some(self)
     }
 
     fn waves(&mut self) -> Option<&mut dyn WaveSession> {
+        Some(self)
+    }
+
+    fn sessions(&mut self) -> Option<&mut dyn SeqSession> {
         Some(self)
     }
 
@@ -682,6 +741,11 @@ impl VideoSession for AppSession<'_> {
     }
 
     fn asset_added(&mut self, asset: &MediaAsset) {
+        self.app.store.ensure(asset);
+    }
+
+    fn asset_changed(&mut self, asset: &MediaAsset) {
+        self.app.refresh_linked_asset(asset.id);
         self.app.store.ensure(asset);
     }
 
@@ -946,6 +1010,123 @@ impl WaveSession for AppSession<'_> {
     }
 }
 
+/// Açık DAW oturumları, DAW araçları için.
+impl SeqSession for AppSession<'_> {
+    fn list(&self) -> Vec<SeqInfo> {
+        let d = &self.app.daw;
+        d.tabs
+            .iter()
+            .enumerate()
+            .map(|(i, t)| SeqInfo {
+                id: t.uid,
+                name: t.session.name.clone(),
+                path: t.path.clone(),
+                active: d.active == Some(i),
+                dirty: t.is_dirty(),
+                revision: t.history.revision(),
+            })
+            .collect()
+    }
+
+    fn session(&self, id: u64) -> Option<&regina_seq::Session> {
+        let d = &self.app.daw;
+        d.by_uid(id).map(|i| &d.tabs[i].session)
+    }
+
+    fn commit(&mut self, id: u64, label: &str, s: regina_seq::Session) {
+        let l = format!("{}: {}", tr("Ajan"), tr_str(label));
+        if let Some(i) = self.app.daw.by_uid(id) {
+            let t = &mut self.app.daw.tabs[i];
+            let before = std::mem::replace(&mut t.session, s);
+            t.history.record(before, &l);
+            t.history.seal();
+            t.touch();
+        }
+    }
+
+    fn undo(&mut self, id: u64) -> Option<String> {
+        let i = self.app.daw.by_uid(id)?;
+        self.app.daw.tabs[i].undo()
+    }
+
+    fn redo(&mut self, id: u64) -> Option<String> {
+        let i = self.app.daw.by_uid(id)?;
+        self.app.daw.tabs[i].redo()
+    }
+
+    fn history(&self, id: u64) -> (Vec<String>, Vec<String>) {
+        let d = &self.app.daw;
+        d.by_uid(id)
+            .map(|i| regina_agent::daw_tools::history_labels(&d.tabs[i].history))
+            .unwrap_or_default()
+    }
+
+    fn create(&mut self, s: regina_seq::Session) -> u64 {
+        self.app.dialogs.start_screen = false;
+        let i = self.app.daw.open_session(s, None);
+        self.app.activate_daw(Some(i));
+        self.app.daw.tabs[i].uid
+    }
+
+    fn open(&mut self, path: &Path) -> Result<u64, String> {
+        if let Some(i) = self.app.daw.find_path(path) {
+            self.app.activate_daw(Some(i));
+            return Ok(self.app.daw.tabs[i].uid);
+        }
+        let s = regina_seq::file::open(path)?;
+        let i = self.app.daw.open_session(s, Some(path.to_path_buf()));
+        self.app.activate_daw(Some(i));
+        self.app.prefs.add_recent_audio(path);
+        Ok(self.app.daw.tabs[i].uid)
+    }
+
+    fn save(&mut self, id: u64, path: Option<PathBuf>) -> Result<PathBuf, String> {
+        let i = self.app.daw.by_uid(id).ok_or("oturum yok")?;
+        let t = &mut self.app.daw.tabs[i];
+        let target =
+            path.or_else(|| t.path.clone()).ok_or("kayıt yolu yok: path verin (.raudio)")?;
+        let target = regina_agent::daw_tools::session_path(target)?;
+        regina_seq::file::save(&t.session, &target)?;
+        t.path = Some(target.clone());
+        t.history.mark_saved();
+        self.app.prefs.add_recent_audio(&target);
+        Ok(target)
+    }
+
+    fn close(&mut self, id: u64, _discard: bool) -> Result<(), String> {
+        let i = self.app.daw.by_uid(id).ok_or("oturum yok")?;
+        // Kullanıcının kaydedilmemiş işi ajan tarafından atılmaz.
+        if self.app.daw.tabs[i].is_dirty() {
+            return Err(
+                "oturumda kaydedilmemiş değişiklikler var; önce daw_save çağırın ya da kullanıcıdan isteyin"
+                    .into(),
+            );
+        }
+        self.app.daw.close(i);
+        Ok(())
+    }
+
+    fn view(&self, id: u64) -> Option<SeqView> {
+        let d = &self.app.daw;
+        let t = &d.tabs[d.by_uid(id)?];
+        let s = &t.session;
+        let engine = d.engine_for(id);
+        let playing = engine.is_some_and(|a| a.handle.is_playing());
+        let pos = match engine {
+            Some(a) if playing => a.handle.position(),
+            _ => t.cursor,
+        };
+        Some(SeqView {
+            position: s.secs(pos),
+            playing,
+            recording: d.recording.as_ref().is_some_and(|r| r.tab == id),
+            time_selection: t.time_sel.map(|(a, b)| (s.secs(a), s.secs(b))),
+            clips: t.sel_clips.iter().map(|c| c.short()).collect(),
+            track: t.sel_track.and_then(|id| s.track(id)).map(|t| t.name.clone()),
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1016,6 +1197,30 @@ mod tests {
             .chain(crate::wave_ws::dialogs::runtime_labels())
             .filter(|l| !["MP3", "Tempo", "AAC (.m4a)", "Opus (.ogg)"].contains(l));
         for l in wave_labels {
+            assert_ne!(tr_str(l), l, "İngilizcesi eksik: {l}");
+        }
+        // DAW: komut, geçmiş, kanal türü, otomasyon kipi ve solma eğrisi adları
+        use regina_seq::model::{AutoMode, FadeShape};
+        let daw_labels = regina_seq::command::LABELS
+            .iter()
+            .copied()
+            .chain(["Klibi kırp", "Solma", "Yapıştır", "Ses seviyesi", "Gönderim ayarı"])
+            .chain(
+                [
+                    regina_seq::TrackKind::Audio,
+                    regina_seq::TrackKind::Instrument,
+                    regina_seq::TrackKind::Folder,
+                ]
+                .map(|k| k.label()),
+            )
+            .chain(AutoMode::ALL.map(|m| m.label()))
+            .chain([FadeShape::Linear, FadeShape::EqualPower, FadeShape::Smooth].map(|f| f.label()))
+            .chain(crate::daw_ws::dialogs::EXPORT_FORMATS.map(|f| f.1))
+            .filter(|l| {
+                !["Tempo", "Punch", "MP3", "AAC (.m4a)", "Opus (.ogg)", "Quantize", "CC"]
+                    .contains(l)
+            });
+        for l in daw_labels {
             assert_ne!(tr_str(l), l, "İngilizcesi eksik: {l}");
         }
         crate::i18n::set_language(crate::i18n::Language::Turkish);

@@ -46,6 +46,8 @@ pub enum DocKind {
     Video,
     Image,
     Audio,
+    /// Çok kanallı ses oturumu (DAW); `.raudio` uzantısını ses belgesiyle paylaşır.
+    Session,
 }
 
 impl DocKind {
@@ -54,7 +56,7 @@ impl DocKind {
         match self {
             DocKind::Video => "regina",
             DocKind::Image => "rimage",
-            DocKind::Audio => "raudio",
+            DocKind::Audio | DocKind::Session => "raudio",
         }
     }
 

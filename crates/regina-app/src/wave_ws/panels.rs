@@ -58,6 +58,7 @@ impl ReginaApp {
                     .stroke(egui::Stroke::new(1.0, theme::border_subtle())),
             )
             .show(ui, |ui| self.wave_transport_ui(ui));
+        self.link_bar_ui(ui, crate::links::DocKind::Audio);
         egui::Panel::right("wave-panels")
             .default_size(300.0)
             .size_range(240.0..=560.0)

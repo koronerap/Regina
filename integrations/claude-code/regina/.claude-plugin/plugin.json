@@ -1,12 +1,12 @@
 {
   "name": "regina",
-  "version": "0.6.0",
-  "description": "Edit Regina video projects, images and audio with Claude: cut timelines, add titles and transitions, work with image layers, adjustment layers, styles, retouching, filters and vector shapes (PSD / SVG / PDF, export slices, batch processing), clean up and master audio (loudness, noise, hum, effects, markers, batch), render to check the result, and export. Works live in the open Regina app or headless on files.",
+  "version": "0.9.0",
+  "description": "Edit Regina video projects, images and audio with Claude: cut timelines, add titles and transitions, work with image layers, adjustment layers, styles, retouching, filters and vector shapes (PSD / SVG / PDF, export slices, batch processing), clean up and master audio (loudness, noise, hum, effects, markers, batch), arrange and mix multitrack music sessions (tracks, clips, buses, plug-ins, tempo, automation, stems), write MIDI with built-in instruments (notes, drums, chords, quantize, MIDI files, warping), render to check the result, and export. Works live in the open Regina app or headless on files.",
   "author": {
     "name": "Regina"
   },
   "homepage": "https://github.com/koronerap/Regina",
   "repository": "https://github.com/koronerap/Regina",
   "license": "GPL-3.0-or-later",
-  "keywords": ["video", "image", "audio", "editor", "mcp", "regina"]
+  "keywords": ["video", "image", "audio", "music", "daw", "editor", "mcp", "regina"]
 }

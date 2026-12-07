@@ -4,7 +4,7 @@ members = ["crates/*"]
 default-members = ["crates/regina-app"]
 
 [workspace.package]
-version = "0.6.0"
+version = "0.9.0"
 edition = "2024"
 rust-version = "1.85"
 license = "GPL-3.0-or-later"
@@ -21,6 +21,7 @@ regina-raster = { path = "crates/regina-raster" }
 regina-agent = { path = "crates/regina-agent" }
 regina-image = { path = "crates/regina-image" }
 regina-wave = { path = "crates/regina-wave" }
+regina-seq = { path = "crates/regina-seq" }
 regina-vector = { path = "crates/regina-vector" }
 
 # Arayüz
@@ -34,6 +35,8 @@ rfd = "0.18"
 ffmpeg-next = "9.1"
 cpal = "0.18"
 rtrb = "0.4"
+midly = { version = "0.5", default-features = false, features = ["alloc", "std"] }
+midir = "0.11"
 bytemuck = { version = "1.25", features = ["derive"] }
 pollster = "1.0"
 glam = { version = "0.34", features = ["serde", "bytemuck"] }
@@ -79,6 +82,9 @@ type_complexity = "allow"
 [profile.dev]
 # Video decode/kompozisyon debug modda çok yavaş kalmasın diye bağımlılıkları optimize et.
 opt-level = 1
+# Tam hata ayıklama bilgisi her test programına ~0,5 GB'lık .pdb ekliyordu; satır tabloları
+# yığın izlerindeki dosya / satır bilgisi için yeterli (testler ve dev derlemesi).
+debug = "line-tables-only"
 
 [profile.dev.package."*"]
 opt-level = 3

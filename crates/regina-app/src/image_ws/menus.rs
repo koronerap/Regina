@@ -115,6 +115,7 @@ impl ReginaApp {
         if Mi::new(tr("Video projesine dön")).icon(icons::PROJECT).show(ui) {
             self.img.active = None;
             self.wave.active = None;
+            self.daw.active = None;
         }
     }
 
@@ -431,6 +432,7 @@ impl ReginaApp {
     }
 
     fn image_view_menu(&mut self, ui: &mut Ui) {
+        self.assistant_menu_item(ui);
         if Mi::new(tr("Yakınlaştır")).icon(icons::PLUS).shortcut("Ctrl+=").show(ui) {
             self.image_zoom(true);
         }

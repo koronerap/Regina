@@ -71,11 +71,16 @@ pub struct WaveTab {
     pub spectrum: Option<(u64, Option<(usize, usize)>, Vec<f32>)>,
     /// Video projesindeki ses klibi ("Seste düzenle").
     pub linked_asset: Option<regina_core::AssetId>,
+    /// Dosyanın son bilinen değiştirilme zamanı (dış değişiklik denetimi).
+    pub disk_stamp: Option<std::time::SystemTime>,
+    /// Dosya başka bir uygulamada değişti, sekmede kaydedilmemiş değişiklik var.
+    pub conflict: bool,
 }
 
 impl WaveTab {
     pub fn new(uid: u64, doc: WaveDoc, path: Option<PathBuf>) -> Self {
         let n = doc.channel_count();
+        let disk_stamp = path.as_deref().and_then(crate::links::file_stamp);
         WaveTab {
             uid,
             doc,
@@ -91,6 +96,8 @@ impl WaveTab {
             stats: None,
             spectrum: None,
             linked_asset: None,
+            disk_stamp,
+            conflict: false,
         }
     }
 
@@ -429,6 +436,7 @@ impl ReginaApp {
         self.wave.active = i;
         if i.is_some() {
             self.img.active = None;
+            self.daw.active = None;
             self.dialogs.start_screen = false;
         }
     }
@@ -477,6 +485,10 @@ impl ReginaApp {
 
     /// Ses dosyasını açar (zaten açıksa o sekmeye geçer).
     pub(crate) fn open_wave(&mut self, path: &Path) -> bool {
+        // Çok kanallı oturum DAW'da açılır
+        if regina_seq::file::is_session(path) {
+            return self.open_session_path(path);
+        }
         if let Some(i) = self.wave.find_path(path) {
             self.activate_wave(Some(i));
             return true;
@@ -540,6 +552,8 @@ impl ReginaApp {
             Ok(()) => {
                 tab.path = Some(path.to_path_buf());
                 tab.history.mark_saved();
+                tab.disk_stamp = crate::links::file_stamp(path);
+                tab.conflict = false;
                 let linked = tab.linked_asset;
                 self.prefs.add_recent_audio(path);
                 if lost_markers {
@@ -676,6 +690,7 @@ impl ReginaApp {
 
     /// Video oynatması sürüyorsa durdurur (iki çıkış aynı anda çalmasın).
     fn ed_pause_for_wave(&mut self) {
+        self.daw_stop();
         if self.playback.is_playing() {
             self.toggle_play();
         }

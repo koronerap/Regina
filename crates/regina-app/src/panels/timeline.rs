@@ -2116,13 +2116,35 @@ impl ReginaApp {
                         .project
                         .asset(aid)
                         .is_some_and(|a| a.kind == MediaKind::Audio && !a.missing);
+                    let editing = self.asset_editing(aid).is_some();
                     if audio_file
-                        && Mi::new(tr("Seste düzenle"))
-                            .icon(icons::AUDIO)
-                            .tip(tr("Ses düzenleyicide açar; kaydettiğinizde klip güncellenir"))
-                            .show(ui)
+                        && Mi::new(if editing {
+                            tr("Ses düzenleyicide göster")
+                        } else {
+                            tr("Seste düzenle")
+                        })
+                        .icon(icons::AUDIO)
+                        .tip(tr("Ses düzenleyicide açar; kaydettiğinizde klip güncellenir"))
+                        .show(ui)
                     {
-                        self.edit_asset_in_audio_editor(aid);
+                        self.edit_asset(aid);
+                    }
+                    let image_file = self
+                        .ed
+                        .project
+                        .asset(aid)
+                        .is_some_and(|a| a.kind == MediaKind::Image && !a.missing);
+                    if image_file
+                        && Mi::new(if editing {
+                            tr("Görsel düzenleyicide göster")
+                        } else {
+                            tr("Görselde düzenle")
+                        })
+                        .icon(icons::IMAGE_DOC)
+                        .tip(tr("Görsel düzenleyicide açar; kaydettiğinizde klip güncellenir"))
+                        .show(ui)
+                    {
+                        self.edit_asset(aid);
                     }
                     if audio && Mi::new(tr("Ritimleri bul ve işaretle")).icon(icons::BEAT).show(ui)
                     {
@@ -3454,6 +3476,11 @@ impl ReginaApp {
         label.push(' ');
         if missing {
             label.push_str(icons::WARNING);
+            label.push(' ');
+        }
+        // Dinamik bağlantı: varlık görsel / ses düzenleyicide açık
+        if c.asset().is_some_and(|a| self.asset_editing(a).is_some()) {
+            label.push_str(icons::TOOL_PENCIL);
             label.push(' ');
         }
         if c.link.is_some() {

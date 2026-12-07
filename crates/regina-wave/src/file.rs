@@ -166,10 +166,15 @@ fn save_raudio(doc: &WaveDoc, path: &Path) -> Result<(), FileError> {
 
 fn open_raudio(path: &Path) -> Result<WaveDoc, FileError> {
     let mut r = PackageReader::open(path)?;
-    let (kind, meta): (DocKind, RaudioDoc) = r.document()?;
+    let (kind, meta): (DocKind, serde_json::Value) = r.document()?;
+    if kind == DocKind::Session {
+        return Err(FileError::Invalid("bu bir çok kanallı ses oturumu (DAW'da açılır)".into()));
+    }
     if kind != DocKind::Audio {
         return Err(FileError::Invalid(format!("bu bir ses belgesi değil ({kind:?})")));
     }
+    let meta: RaudioDoc =
+        serde_json::from_value(meta).map_err(|e| FileError::Invalid(e.to_string()))?;
     if meta.channels.is_empty() || meta.channels.len() > crate::MAX_CHANNELS {
         return Err(FileError::Invalid(format!("kanal sayısı {}", meta.channels.len())));
     }

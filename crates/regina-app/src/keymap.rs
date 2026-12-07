@@ -60,6 +60,8 @@ pub enum Cmd {
     ToggleRulers,
     PasteAttributes,
     CommandPalette,
+    /// Uygulama içi Asistan paneli (Faz 16).
+    Assistant,
     UiZoomIn,
     UiZoomOut,
     UiZoomReset,
@@ -134,6 +136,7 @@ impl Cmd {
             ToggleRulers,
             PasteAttributes,
             CommandPalette,
+            Assistant,
             UiZoomIn,
             UiZoomOut,
             UiZoomReset,
@@ -179,9 +182,8 @@ impl Cmd {
             | CropTool | RenderPreview => "Araçlar",
             ZoomIn | ZoomOut | ToggleSnap | ToggleRulers | UiZoomIn | UiZoomOut | UiZoomReset
             | MaximizePanel | ToggleKeyLanes | ToggleRubberBand | ToggleTrackHeights
-            | FindInSequence | FocusPanel(_) | TargetVideo(_) | TargetAudio(_) | CommandPalette => {
-                "Görünüm"
-            }
+            | FindInSequence | FocusPanel(_) | TargetVideo(_) | TargetAudio(_) | CommandPalette
+            | Assistant => "Görünüm",
             New | Open | Save | SaveAs | Import | Export => "Dosya",
             _ => "Düzenleme",
         }
@@ -255,6 +257,7 @@ impl Cmd {
             Cmd::ToggleRulers => "Cetveller ve kılavuzlar",
             Cmd::PasteAttributes => "Özellikleri yapıştır",
             Cmd::CommandPalette => "Komut paleti",
+            Cmd::Assistant => "Asistan",
             Cmd::UiZoomIn => "Arayüzü büyüt",
             Cmd::UiZoomOut => "Arayüzü küçült",
             Cmd::UiZoomReset => "Arayüz ölçeğini sıfırla",
@@ -296,6 +299,7 @@ impl Cmd {
                 | Cmd::Export
                 | Cmd::Fullscreen
                 | Cmd::CommandPalette
+                | Cmd::Assistant
                 | Cmd::UiZoomIn
                 | Cmd::UiZoomOut
                 | Cmd::UiZoomReset
@@ -358,6 +362,7 @@ impl Cmd {
             ToggleRulers => vec!["Ctrl+R"],
             PasteAttributes => vec!["Ctrl+Alt+V"],
             CommandPalette => vec!["Ctrl+Shift+P", "F1"],
+            Assistant => vec!["Ctrl+Shift+A"],
             UiZoomIn => vec!["Ctrl+Shift+Equals", "Ctrl+Shift+Plus"],
             UiZoomOut => vec!["Ctrl+Shift+Minus"],
             UiZoomReset => vec!["Ctrl+Shift+Num0"],

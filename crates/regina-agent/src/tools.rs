@@ -4,6 +4,7 @@
 //! sorar ya da reddeder. Düzenleme araçlarının tamamı geri alınabilir tek bir adım üretir.
 
 use crate::b64;
+use crate::daw_tools;
 use crate::image_tools;
 use crate::session::VideoSession;
 use crate::wave_tools;
@@ -133,6 +134,59 @@ pub(crate) fn obj(props: Value, required: &[&str]) -> Value {
 
 pub(crate) fn empty() -> Value {
     obj(json!({}), &[])
+}
+
+fn group_enum() -> Value {
+    json!({"enum": crate::assistant::GROUPS.iter().map(|g| g.0).collect::<Vec<_>>()})
+}
+
+fn schema_tool_search() -> Value {
+    obj(
+        json!({
+            "query": string("Words to look for in tool names and descriptions (all must match)"),
+            "group": group_enum(),
+            "load": {"type": "array", "items": group_enum(), "description": "Groups to load (in-app assistant)"},
+        }),
+        &[],
+    )
+}
+
+/// `regina_tools`: araç arama ve gruplar.
+fn tool_search(args: &Value) -> Value {
+    use crate::assistant::{GROUPS, group_of};
+    let words: Vec<String> =
+        args["query"].as_str().unwrap_or("").split_whitespace().map(|w| w.to_lowercase()).collect();
+    let group = args["group"].as_str();
+    let tools: Vec<Value> = CATALOG
+        .iter()
+        .filter(|t| group.is_none_or(|g| group_of(t.name) == g))
+        .filter(|t| {
+            let hay = format!("{} {} {}", t.name, t.title, t.description).to_lowercase();
+            words.iter().all(|w| hay.contains(w.as_str()))
+        })
+        .map(|t| {
+            let first = t.description.split(". ").next().unwrap_or(t.description);
+            json!({
+                "name": t.name,
+                "title": t.title,
+                "group": group_of(t.name),
+                "class": format!("{:?}", t.class).to_lowercase(),
+                "description": first.trim_end_matches('.'),
+            })
+        })
+        .collect();
+    let groups: Vec<Value> = GROUPS
+        .iter()
+        .map(|(g, d)| {
+            json!({"name": g, "about": d, "tools": CATALOG.iter().filter(|t| group_of(t.name) == *g).count()})
+        })
+        .collect();
+    let mut out = json!({"tools": tools, "groups": groups});
+    let load = crate::assistant::requested_groups(args);
+    if !load.is_empty() {
+        out["loaded"] = json!(load);
+    }
+    out
 }
 
 pub(crate) fn num(desc: &str) -> Value {
@@ -344,13 +398,21 @@ macro_rules! tool {
     };
 }
 
-static CATALOG: &[ToolDef] = &[
+/// Bütün araçlar.
+pub static CATALOG: &[ToolDef] = &[
     tool!(
         "regina_status",
         "Status",
         Read,
-        "Where tools act: 'live' means the open Regina app (the user sees every change), 'headless' means a project file edited without UI. Also shows the document path, revision and unsaved state. Call this first.",
+        "Where tools act: 'live' means the open Regina app (the user sees every change), 'headless' means a project file edited without UI. Also shows the active workspace (video, image, audio or music), how many image, audio and music documents are open, and the video document's path, revision and unsaved state. Call this first.",
         empty
+    ),
+    tool!(
+        "regina_tools",
+        "Find tools",
+        Read,
+        "Search Regina's tools by keywords or list one group (core, video, image, audio, music): name, title, group, access class and the first sentence of each description. In the in-app assistant, `load` also makes those groups' tools available from the next step; over MCP every tool is already available.",
+        schema_tool_search
     ),
     tool!(
         "project_info",
@@ -426,7 +488,7 @@ static CATALOG: &[ToolDef] = &[
         "media_import",
         "Import media",
         Edit,
-        "Import media files (video, audio, image) or folders into the project. append=true also places them at the end of the timeline.",
+        "Import media files (video, audio, image) or folders into the project. append=true also places them at the end of the timeline. Importing a path that is already in the project refreshes that asset (use it after re-exporting a file, e.g. a DAW mix) instead of adding a copy.",
         || obj(
             json!({"paths": {"type": "array", "items": {"type": "string"}, "minItems": 1}, "append": boolean("Append to the timeline")}),
             &["paths"]
@@ -700,6 +762,119 @@ static CATALOG: &[ToolDef] = &[
         "Close an audio document. Unsaved changes need discard=true.",
         wave_tools::schema_close
     ),
+    // ---- Çok kanallı ses oturumu / DAW (Faz 14) ----
+    tool!(
+        "daw_list",
+        "List sessions",
+        Read,
+        "List the open multitrack sessions (DAW): id, name, path, duration, track count, tempo, active, unsaved state, revision.",
+        daw_tools::schema_list
+    ),
+    tool!(
+        "daw_info",
+        "Session info",
+        Read,
+        "Read a multitrack session: tempo map, every track (kind, fader, pan, mute/solo, output routing, inserts with parameters, sends, clips with seconds and bar.beat positions, MIDI clips with their pattern and note count, instruments, automation lanes), patterns, song key, master, markers, loop / punch, linked video, history; in live mode also the playhead and the user's selection. Clip and track ids from here are what daw_apply takes.",
+        daw_tools::schema_info
+    ),
+    tool!(
+        "daw_track",
+        "Track details",
+        Read,
+        "One track (or \"master\") in full, including every automation point.",
+        daw_tools::schema_track
+    ),
+    tool!(
+        "daw_analyze",
+        "Analyze mix",
+        Read,
+        "Render the mix (or one track's stem) offline and measure it: integrated loudness (LUFS), loudness range, true peak, max momentary / short-term loudness, per-channel peak and RMS, clipped samples, phase correlation.",
+        daw_tools::schema_analyze
+    ),
+    tool!(
+        "daw_mix_image",
+        "Mix waveform",
+        Read,
+        "Return a PNG waveform of the rendered mix (or one track's stem) over a range, to see the song's shape, loud and quiet parts and clipping.",
+        daw_tools::schema_image
+    ),
+    tool!(
+        "daw_apply",
+        "Edit session",
+        Edit,
+        "Apply a list of session commands as ONE undoable step (all-or-nothing): tracks (audio, instrument, bus, folder), instruments (built-in synth / sampler / drum machine with presets, or CLAP / VST3 instruments), MIDI clips and patterns, notes (add, edit, quantize, split, merge, humanize, snap to key), chords and progressions, CC, MIDI file import, audio warp and slicing, song key and count-in, importing audio files as clips, clip moves / trims / splits / fades / crossfades / stretch / takes, inserts (built-in EQ, compressor, gate, limiter, reverb, de-esser, denoise, hum removal, or CLAP / VST3 plugins) with sidechain, sends and buses, routing, tempo and time signature changes, automation, markers, loop / punch, linked video, freeze. Positions are seconds or {\"bar\": n} / {\"beat\": n}. Use dry_run to validate and expected_revision to avoid clobbering the user's edits.",
+        daw_tools::schema_apply
+    ),
+    tool!(
+        "daw_new",
+        "New session",
+        Edit,
+        "Create a new multitrack session (tempo, time signature, sample rate, starting audio tracks) and make it active.",
+        daw_tools::schema_new
+    ),
+    tool!(
+        "daw_open",
+        "Open session",
+        Edit,
+        "Open a multitrack session file (.raudio session package).",
+        daw_tools::schema_path
+    ),
+    tool!(
+        "daw_save",
+        "Save session",
+        Export,
+        "Save a session as a .raudio package (tracks, mixer, automation and the audio sources). Sessions are never saved automatically.",
+        daw_tools::schema_save
+    ),
+    tool!(
+        "daw_export",
+        "Export mix",
+        Export,
+        "Render the mix to an audio file (wav, flac, mp3, m4a, ogg by extension), or every track to its own file (stems). Whole session or a range, with an optional tail.",
+        daw_tools::schema_export
+    ),
+    tool!(
+        "daw_notes",
+        "Clip notes",
+        Read,
+        "Read a MIDI clip's notes: 1-based index (what select in set_notes / delete_notes / quantize takes), pitch number and name, position and length in beats from the clip start, velocity, drum voice on drum tracks; CC points, pattern and loop length, linked clips, the session key.",
+        daw_tools::schema_notes
+    ),
+    tool!(
+        "daw_music_reference",
+        "Music reference",
+        Read,
+        "Built-in instruments (synth, sampler, drum machine) with every parameter key, range and default, their presets, drum voice names and notes, chord symbols and scales. Read it before set_instrument, instrument automation or writing drums and chords.",
+        daw_tools::schema_list
+    ),
+    tool!(
+        "daw_export_midi",
+        "Export MIDI",
+        Export,
+        "Write the session's instrument tracks (or some of them) to a standard MIDI file (.mid) with the tempo map; drum tracks go to channel 10.",
+        daw_tools::schema_export_midi
+    ),
+    tool!(
+        "daw_undo",
+        "Undo session edit",
+        Edit,
+        "Undo the last step of a session.",
+        daw_tools::schema_doc
+    ),
+    tool!(
+        "daw_redo",
+        "Redo session edit",
+        Edit,
+        "Redo the last undone step of a session.",
+        daw_tools::schema_doc
+    ),
+    tool!(
+        "daw_close",
+        "Close session",
+        Edit,
+        "Close a session. Unsaved changes need discard=true.",
+        daw_tools::schema_close
+    ),
 ];
 
 pub fn catalog() -> &'static [ToolDef] {
@@ -796,11 +971,16 @@ pub fn fps_from(f: f64) -> Rational {
         .unwrap_or(Rational::new(f.round().clamp(1.0, 240.0) as i32, 1))
 }
 
-fn status(sess: &dyn VideoSession) -> Value {
+fn status(sess: &mut dyn VideoSession) -> Value {
+    let images = sess.images().map(|s| s.list().len()).unwrap_or(0);
+    let audio = sess.waves().map(|s| s.list().len()).unwrap_or(0);
+    let sessions = sess.sessions().map(|s| s.list().len()).unwrap_or(0);
     json!({
         "app": "Regina",
         "version": env!("CARGO_PKG_VERSION"),
         "mode": sess.mode(),
+        "workspace": sess.workspace(),
+        "open": {"images": images, "audio": audio, "music_sessions": sessions},
         "document": {
             "kind": "video",
             "name": sess.project().name,
@@ -1055,10 +1235,27 @@ fn media_import(sess: &mut dyn VideoSession, a: ImportArgs) -> Result<Value, Str
     let mut added = Vec::new();
     let mut errors = Vec::new();
     let mut ids = Vec::new();
+    let mut existing = Vec::new();
     for f in files {
-        if let Some(a) = proj.media.iter().find(|a| a.path == f) {
+        if let Some(a) = proj.media.iter_mut().find(|a| a.path == f) {
+            // Dosya yeniden yazılmış olabilir (ör. karışım yeniden dışa aktarıldı): varlık yenilenir
+            let mut refreshed = false;
+            if let Ok(fresh) = asset_from_path(&f)
+                && (fresh.duration, &fresh.video, &fresh.audio, fresh.file_size)
+                    != (a.duration, &a.video, &a.audio, a.file_size)
+            {
+                a.duration = fresh.duration;
+                a.video = fresh.video;
+                a.audio = fresh.audio;
+                a.file_size = fresh.file_size;
+                a.missing = false;
+                refreshed = true;
+            }
             ids.push(a.id);
-            added.push(json!({"id": a.id, "name": a.name, "existing": true}));
+            existing.push(a.id);
+            added.push(
+                json!({"id": a.id, "name": a.name, "existing": true, "refreshed": refreshed}),
+            );
             continue;
         }
         match asset_from_path(&f) {
@@ -1081,11 +1278,16 @@ fn media_import(sess: &mut dyn VideoSession, a: ImportArgs) -> Result<Value, Str
         .filter(|m| !sess.project().media.iter().any(|o| o.id == m.id))
         .cloned()
         .collect();
+    let existing: Vec<MediaAsset> =
+        proj.media.iter().filter(|m| existing.contains(&m.id)).cloned().collect();
     if proj != *sess.project() {
         sess.commit("İçe aktar", proj);
         for a in &new_assets {
             sess.asset_added(a);
         }
+    }
+    for a in &existing {
+        sess.asset_changed(a);
     }
     Ok(json!({"assets": added, "errors": errors, "revision": sess.revision()}))
 }
@@ -1229,9 +1431,13 @@ pub fn call(sess: &mut dyn VideoSession, name: &str, args: &Value) -> Option<Too
     if name.starts_with("wave_") {
         return Some(wave_tools::call(sess, name, args).unwrap_or_else(ToolOutput::error));
     }
+    if name.starts_with("daw_") {
+        return Some(daw_tools::call(sess, name, args).unwrap_or_else(ToolOutput::error));
+    }
     let r: Result<ToolOutput, String> = (|| {
         Ok(match name {
             "regina_status" => ToolOutput::json(&status(sess)),
+            "regina_tools" => ToolOutput::json(&tool_search(args)),
             "project_info" => ToolOutput::json(&project_info(sess)),
             "timeline_list" => ToolOutput::json(&timeline_list(sess.project(), parse(args)?)?),
             "clip_get" => {
@@ -1376,6 +1582,38 @@ mod tests {
         }
         let cmd = command_schema();
         assert!(cmd["oneOf"].as_array().is_some_and(|v| v.len() >= 25));
+    }
+
+    #[test]
+    fn reimporting_a_rewritten_file_refreshes_the_asset() {
+        let dir = std::env::temp_dir().join(format!("regina-reimport-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("klasör");
+        let wav = dir.join("mix.wav");
+        let write = |secs: usize| {
+            let doc = regina_wave::WaveDoc::new("mix", 48_000, 2, 48_000 * secs);
+            let so = regina_wave::file::SaveOptions::for_path(&wav).expect("biçim");
+            regina_wave::file::save(&doc, &wav, so).expect("kaydet");
+        };
+        write(1);
+        let mut sess = crate::headless::HeadlessSession::new(Project::default(), None);
+        let run = |sess: &mut crate::headless::HeadlessSession, args: Value| -> Value {
+            let out = call(sess, "media_import", &args).expect("araç");
+            let Content::Text { text } = &out.content[0] else { panic!("metin yok") };
+            assert!(!out.is_error, "{text}");
+            serde_json::from_str(text).expect("json")
+        };
+        let v = run(&mut sess, json!({"paths": [wav], "append": true}));
+        let id = v["assets"][0]["id"].clone();
+        assert!(v["assets"][0]["existing"].is_null());
+        write(3);
+        let v = run(&mut sess, json!({"paths": [wav]}));
+        assert_eq!(v["assets"][0]["id"], id);
+        assert_eq!(v["assets"][0]["refreshed"], true);
+        let p = sess.project();
+        assert_eq!(p.media.len(), 1);
+        let d = p.media[0].duration.expect("süre").as_seconds();
+        assert!((d - 3.0).abs() < 0.05, "{d}");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

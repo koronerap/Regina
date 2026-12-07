@@ -9,6 +9,7 @@ use cosmic_text::{
 };
 use parking_lot::Mutex;
 use regina_core::{Color, TextAlign, TextData};
+use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 struct TextEngine {
@@ -16,14 +17,34 @@ struct TextEngine {
     cache: SwashCache,
 }
 
+static ENGINE: OnceLock<Mutex<TextEngine>> = OnceLock::new();
+/// Sistem yazı tiplerine ek klasörler (ortak kitaplık).
+static EXTRA_DIRS: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
+
 fn engine() -> &'static Mutex<TextEngine> {
-    static ENGINE: OnceLock<Mutex<TextEngine>> = OnceLock::new();
     ENGINE.get_or_init(|| {
         let t = std::time::Instant::now();
-        let fonts = FontSystem::new();
+        let mut fonts = FontSystem::new();
+        for d in EXTRA_DIRS.lock().iter() {
+            fonts.db_mut().load_fonts_dir(d);
+        }
         tracing::debug!("yazı tipleri yüklendi ({} ms)", t.elapsed().as_millis());
         Mutex::new(TextEngine { fonts, cache: SwashCache::new() })
     })
+}
+
+/// Sistem yazı tiplerine ek olarak bu klasördeki yazı tiplerini de yükler. Motor
+/// başlamadan önce çağrılmalıdır (sonra çağrılırsa klasör hemen eklenir).
+pub fn add_font_dir(dir: &Path) {
+    let mut v = EXTRA_DIRS.lock();
+    if v.iter().any(|d| d == dir) {
+        return;
+    }
+    v.push(dir.to_path_buf());
+    drop(v);
+    if let Some(e) = ENGINE.get() {
+        e.lock().fonts.db_mut().load_fonts_dir(dir);
+    }
 }
 
 /// Yazı tipi sistemini arka planda önceden yükler (ilk metin gecikmesini önler).

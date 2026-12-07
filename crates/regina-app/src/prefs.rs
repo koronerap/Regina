@@ -89,6 +89,10 @@ pub struct Prefs {
     pub seen_tips: Vec<String>,
     /// Yapay zeka ajanlarının erişim düzeyi (canlı köprü).
     pub agent_access: crate::agent::AgentAccess,
+    /// Uygulama içi Asistan modeli (Faz 16).
+    pub assistant_model: String,
+    /// Araçların döndürdüğü görüntüler Asistan'la modele gönderilir.
+    pub assistant_send_images: bool,
     /// Son açılan görseller (Faz 10).
     pub recent_images: Vec<PathBuf>,
     /// Görsel dışa aktarımında JPEG kalitesi.
@@ -99,6 +103,10 @@ pub struct Prefs {
     pub recent_audio: Vec<PathBuf>,
     /// Ses düzenleyicide kayıplı biçimlerin bit hızı (bps).
     pub audio_bitrate: u32,
+    /// DAW ses cihazı (Faz 14).
+    pub daw_audio: regina_seq::device::DeviceConfig,
+    /// DAW: ızgaraya yaslama.
+    pub daw_snap: bool,
     /// Arayüz ölçeği (egui yakınlaştırma çarpanı, 0.8–2.0).
     pub ui_scale: f32,
     /// Animasyonları kapat.
@@ -152,11 +160,15 @@ impl Default for Prefs {
             high_contrast: false,
             seen_tips: Vec::new(),
             agent_access: crate::agent::AgentAccess::default(),
+            assistant_model: regina_agent::assistant::DEFAULT_MODEL.to_string(),
+            assistant_send_images: true,
             recent_images: Vec::new(),
             image_jpeg_quality: 90,
             last_image_size: (1920, 1080),
             recent_audio: Vec::new(),
             audio_bitrate: 192_000,
+            daw_audio: Default::default(),
+            daw_snap: true,
             ui_scale: 1.0,
             reduce_motion: false,
             tour_done: false,

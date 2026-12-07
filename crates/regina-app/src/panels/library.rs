@@ -773,9 +773,17 @@ impl ReginaApp {
                         } else {
                             theme::text()
                         };
+                        let editing = if self.asset_editing(a.id).is_some() {
+                            format!(" {}", icons::TOOL_PENCIL)
+                        } else {
+                            String::new()
+                        };
                         ui.label(
-                            RichText::new(format!("{icon} {}", truncate(&a.name, name_chars)))
-                                .color(color),
+                            RichText::new(format!(
+                                "{icon} {}{editing}",
+                                truncate(&a.name, name_chars)
+                            ))
+                            .color(color),
                         );
                     })
                     .response;
@@ -872,17 +880,23 @@ impl ReginaApp {
             self.append_asset(aid);
             ui.close();
         }
+        // Dinamik bağlantı: düzenleyicide aç (zaten açıksa sekmesine geç); kaydedince klip yenilenir
+        let editing = self.asset_editing(aid).is_some();
         if asset.kind == MediaKind::Audio && !asset.missing {
-            // Dinamik bağlantı: ses düzenleyicide aç; kaydedince klip yenilenir
-            if ui.button(icons::label(icons::AUDIO, tr("Seste düzenle"))).clicked() {
-                self.edit_asset_in_audio_editor(aid);
+            let l = if editing { tr("Ses düzenleyicide göster") } else { tr("Seste düzenle") };
+            if ui.button(icons::label(icons::AUDIO, l)).clicked() {
+                self.edit_asset(aid);
                 ui.close();
             }
         }
         if asset.kind == MediaKind::Image && !asset.missing {
-            // Dinamik bağlantı v1: görsel düzenleyicide aç; kaydedince timeline yenilenir
-            if ui.button(icons::label(icons::IMAGE_DOC, tr("Görselde düzenle"))).clicked() {
-                self.edit_asset_in_image_editor(aid);
+            let l = if editing {
+                tr("Görsel düzenleyicide göster")
+            } else {
+                tr("Görselde düzenle")
+            };
+            if ui.button(icons::label(icons::IMAGE_DOC, l)).clicked() {
+                self.edit_asset(aid);
                 ui.close();
             }
         }
@@ -1114,6 +1128,19 @@ impl ReginaApp {
                         icon,
                         FontId::proportional(28.0),
                         theme::text_dim(),
+                    );
+                }
+                if self.asset_editing(a.id).is_some() {
+                    // Dinamik bağlantı: düzenleyicide açık
+                    let r =
+                        egui::Rect::from_min_size(img_rect.min + vec2(4.0, 4.0), vec2(20.0, 17.0));
+                    painter.rect_filled(r, 3, theme::accent());
+                    painter.text(
+                        r.center(),
+                        Align2::CENTER_CENTER,
+                        icons::TOOL_PENCIL,
+                        FontId::proportional(12.0),
+                        Color32::WHITE,
                     );
                 }
                 if a.missing {

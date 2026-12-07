@@ -92,6 +92,13 @@ impl ReginaApp {
             if Mi::new(tr("Ses aç…")).icon(icons::MUSIC).show(ui) {
                 self.open_wave_dialog();
             }
+            ui.separator();
+            if Mi::new(tr("Yeni ses oturumu (DAW)…")).icon(icons::MUSIC).show(ui) {
+                self.new_session_dialog();
+            }
+            if Mi::new(tr("Oturum aç…")).icon(icons::OPEN_FILE).show(ui) {
+                self.open_session_dialog();
+            }
         });
         ui.separator();
         if Mi::new(tr("Kaydet")).icon(icons::SAVE_FILE).shortcut(self.key(Cmd::Save)).show(ui) {
@@ -437,6 +444,7 @@ impl ReginaApp {
     }
 
     fn view_menu(&mut self, ui: &mut Ui) {
+        self.assistant_menu_item(ui);
         menu_group(ui, tr("Önizleme"));
         if Mi::new(tr("Tam ekran önizleme"))
             .icon(icons::FULLSCREEN)

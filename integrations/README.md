@@ -9,7 +9,7 @@ app is closed, the agent works headless on a `.regina` file.
 ## Claude Code
 
 Install the plugin, which adds the MCP server and the `regina`, `regina-video`,
-`regina-image` and `regina-audio` skills:
+`regina-image`, `regina-audio` and `regina-music` skills:
 
 ```
 /plugin marketplace add koronerap/Regina
@@ -55,11 +55,13 @@ Add a stdio server that runs `regina-cli mcp`. For example, in Claude Desktop's
 Run `regina-cli tools` to print the full catalog with JSON schemas. The tools fall into four
 groups:
 
-- **Read:** `regina_status`, `project_info`, `timeline_list`, `clip_get`, `media_list`,
+- **Read:** `regina_status`, `regina_tools` (search the catalog by keyword or group: core,
+  video, image, audio, music), `project_info`, `timeline_list`, `clip_get`, `media_list`,
   `video_catalog`, `history_list`, `render_frame` (returns a PNG)
 - **Edit:** `video_apply` (a batch of timeline commands as one undo step, with `dry_run` and
-  `expected_revision`), `media_import`, `history_undo`, `history_redo`, `playhead_set`,
-  `selection_set`, `project_new`, `project_open`
+  `expected_revision`), `media_import` (importing a path that is already in the project
+  refreshes that asset, for example after re-exporting a music mix), `history_undo`,
+  `history_redo`, `playhead_set`, `selection_set`, `project_new`, `project_open`
 - **File writing:** `project_save`, `export_frame`, `export_video`
 - **Script:** `script_run` (Rhai)
 
@@ -77,3 +79,13 @@ The audio (waveform) editor follows the same pattern: `wave_list`, `wave_info`,
 `wave_redo` and `wave_close` edit; `wave_save`, `wave_export`, `wave_export_regions` and
 `wave_batch` (a folder of files through the same commands) write files. Audio is only written
 when one of the file-writing tools is called.
+
+Multitrack music sessions (the DAW) do too: `daw_list`, `daw_info`, `daw_track`,
+`daw_analyze` (the rendered mix or a stem: LUFS, true peak) and `daw_mix_image` (PNG) read;
+`daw_notes` (a MIDI clip's notes) and `daw_music_reference` (instrument parameters and
+presets, drum voices, chords, scales) read too; `daw_apply` (tracks, clips, mixer, inserts and
+plugins, sends and buses, tempo, automation, markers, instruments, MIDI clips and notes, chords,
+quantize, CC, patterns, MIDI import, warping and slicing, key and count-in), `daw_new`,
+`daw_open`, `daw_undo`, `daw_redo` and `daw_close` edit; `daw_save` (`.raudio` session),
+`daw_export` (the mix, or one file per track) and `daw_export_midi` (`.mid`) write files.
+Sessions are only written when one of the file-writing tools is called.

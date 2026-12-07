@@ -74,6 +74,11 @@ struct Channel {
     min_prev: Vec<f32>,
     frames_in_window: usize,
     gain: Vec<f32>,
+    /// Çalışma tamponları (ses iş parçacığında bellek ayrılmasın).
+    re: Vec<f32>,
+    im: Vec<f32>,
+    ms: Vec<f32>,
+    win: Vec<f32>,
 }
 
 impl Channel {
@@ -90,6 +95,10 @@ impl Channel {
             min_prev: vec![f32::MAX; BINS],
             frames_in_window: 0,
             gain: vec![1.0; BINS],
+            re: vec![0.0; N],
+            im: vec![0.0; N],
+            ms: vec![0.0; BINS],
+            win: Vec::with_capacity(25),
         }
     }
 }
@@ -137,8 +146,12 @@ impl SpectralDenoiser {
     }
 
     fn frame(ch: &mut Channel, window: &[f32], floor: f32, over: f32, sub_frames: usize) {
-        let mut re: Vec<f32> = (0..N).map(|i| ch.input[(ch.in_pos + i) % N] * window[i]).collect();
-        let mut im = vec![0.0f32; N];
+        let mut re = std::mem::take(&mut ch.re);
+        let mut im = std::mem::take(&mut ch.im);
+        for i in 0..N {
+            re[i] = ch.input[(ch.in_pos + i) % N] * window[i];
+        }
+        im.fill(0.0);
         fft(&mut re, &mut im, false);
         for k in 0..BINS {
             let p = re[k] * re[k] + im[k] * im[k];
@@ -147,9 +160,11 @@ impl SpectralDenoiser {
         }
         // Gürültü tabanı: en az istatistik, komşu kutuların ortancasıyla sınırlı (sürekli tonlar
         // ve armonikler gürültü sayılmasın)
-        let ms: Vec<f32> =
-            (0..BINS).map(|k| ch.min_cur[k].min(ch.min_prev[k]).max(1e-12)).collect();
-        let mut win = Vec::with_capacity(25);
+        let mut ms = std::mem::take(&mut ch.ms);
+        let mut win = std::mem::take(&mut ch.win);
+        for k in 0..BINS {
+            ms[k] = ch.min_cur[k].min(ch.min_prev[k]).max(1e-12);
+        }
         for k in 0..BINS {
             win.clear();
             win.extend_from_slice(&ms[k.saturating_sub(12)..(k + 13).min(BINS)]);
@@ -157,6 +172,8 @@ impl SpectralDenoiser {
             let med = *win.select_nth_unstable_by(mid, |a, b| a.total_cmp(b)).1;
             ch.noise[k] = ms[k].min(med * 3.0) * 1.5;
         }
+        ch.ms = ms;
+        ch.win = win;
         for k in 0..BINS {
             let sp = ch.smooth_power[k];
             // Wiener benzeri kazanç, zamanda yumuşatılmış (müzikal gürültüyü azaltır)
@@ -171,7 +188,8 @@ impl SpectralDenoiser {
         ch.frames_in_window += 1;
         if ch.frames_in_window >= sub_frames {
             ch.frames_in_window = 0;
-            ch.min_prev = std::mem::replace(&mut ch.min_cur, vec![f32::MAX; BINS]);
+            std::mem::swap(&mut ch.min_prev, &mut ch.min_cur);
+            ch.min_cur.fill(f32::MAX);
         }
         for k in 0..BINS {
             let g = ch.gain[k];
@@ -189,6 +207,8 @@ impl SpectralDenoiser {
             let idx = (ch.out_pos + i) % N;
             ch.output[idx] += re[i] * norm * window[i];
         }
+        ch.re = re;
+        ch.im = im;
     }
 }
 
@@ -201,20 +221,29 @@ pub struct HumRemover {
 
 impl HumRemover {
     pub fn new() -> Self {
-        HumRemover { notches: Vec::new(), config: (0.0, 0, 0.0) }
+        HumRemover { notches: Vec::with_capacity(12), config: (0.0, 0, 0.0) }
     }
 
     pub fn process(&mut self, buf: &mut [f32], rate: f32, freq: f32, harmonics: u32, q: f32) {
         let cfg = (freq, harmonics, q);
         if cfg != self.config {
             self.config = cfg;
-            self.notches = (1..=harmonics.clamp(1, 12))
-                .map(|h| freq * h as f32)
-                .filter(|f| *f < rate * 0.45)
-                .map(|f| {
-                    crate::dsp::Biquad::new(crate::dsp::FilterKind::Notch, rate, f, q.max(1.0), 0.0)
-                })
-                .collect();
+            // Kapasite önceden ayrılı: otomasyonla değişse de ses iş parçacığında ayırmaz
+            self.notches.clear();
+            self.notches.extend(
+                (1..=harmonics.clamp(1, 12))
+                    .map(|h| freq * h as f32)
+                    .filter(|f| *f < rate * 0.45)
+                    .map(|f| {
+                        crate::dsp::Biquad::new(
+                            crate::dsp::FilterKind::Notch,
+                            rate,
+                            f,
+                            q.max(1.0),
+                            0.0,
+                        )
+                    }),
+            );
         }
         for frame in buf.chunks_exact_mut(2) {
             for n in &mut self.notches {

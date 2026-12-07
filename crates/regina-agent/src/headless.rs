@@ -3,6 +3,7 @@
 //! Kareler başsız GPU cihazında çizilir; cihaz ilk ihtiyaçta açılır. Otomatik kayıt açıksa
 //! her düzenlemeden sonra proje dosyaya yazılır.
 
+use crate::daw_tools::{SeqSession, SessionDocs};
 use crate::image_tools::{ImageDocs, ImageSession};
 use crate::session::VideoSession;
 use crate::wave_tools::{WaveDocs, WaveSession};
@@ -33,6 +34,8 @@ pub struct HeadlessSession {
     pub images: ImageDocs,
     /// Açık ses belgeleri (ses araçları).
     pub waves: WaveDocs,
+    /// Açık çok kanallı ses oturumları (DAW araçları).
+    pub sessions: SessionDocs,
 }
 
 impl Default for HeadlessSession {
@@ -57,6 +60,7 @@ impl HeadlessSession {
             provider: SyncProvider::default(),
             images: ImageDocs::default(),
             waves: WaveDocs::default(),
+            sessions: SessionDocs::default(),
         }
     }
 
@@ -114,6 +118,10 @@ impl VideoSession for HeadlessSession {
 
     fn waves(&mut self) -> Option<&mut dyn WaveSession> {
         Some(&mut self.waves)
+    }
+
+    fn sessions(&mut self) -> Option<&mut dyn SeqSession> {
+        Some(&mut self.sessions)
     }
 
     fn mode(&self) -> &'static str {

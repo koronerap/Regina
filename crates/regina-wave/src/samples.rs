@@ -173,6 +173,26 @@ impl Samples {
         out
     }
 
+    /// `start`tan başlayarak `out`u doldurur; sınırın dışı sıfırdır. Bellek ayırmaz (gerçek
+    /// zamanlı ses iş parçacığı için).
+    pub fn read_into(&self, start: usize, out: &mut [f32]) {
+        let len = self.len();
+        let mut i = start;
+        let mut w = 0;
+        while w < out.len() {
+            if i >= len {
+                out[w..].fill(0.0);
+                return;
+            }
+            let (c, o) = self.locate(i);
+            let d = &self.chunks[c].data;
+            let n = (d.len() - o).min(out.len() - w);
+            out[w..w + n].copy_from_slice(&d[o..o + n]);
+            w += n;
+            i += n;
+        }
+    }
+
     pub fn to_vec(&self) -> Vec<f32> {
         self.read(0, self.len())
     }

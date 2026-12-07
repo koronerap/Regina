@@ -66,7 +66,9 @@ impl ReginaApp {
         let mut close: Option<usize> = None;
         ui.horizontal_centered(|ui| {
             ui.spacing_mut().item_spacing.x = 2.0;
-            let video_on = self.img.active.is_none() && self.wave.active.is_none();
+            let video_on = self.img.active.is_none()
+                && self.wave.active.is_none()
+                && self.daw.active.is_none();
             let title = format!("{}  {}", icons::PROJECT, self.ed.project.name);
             if ui
                 .add(egui::Button::selectable(video_on, title))
@@ -97,6 +99,7 @@ impl ReginaApp {
                 }
             }
             self.wave_doc_tabs_ui(ui);
+            self.daw_doc_tabs_ui(ui);
             ui.separator();
             ui.menu_button(format!("{}  {}", icons::PLUS, tr("Yeni")), |ui| {
                 if widgets::MenuItem::new(tr("Yeni görsel…")).icon(icons::NEW_FILE).show(ui) {
@@ -112,6 +115,14 @@ impl ReginaApp {
                 if widgets::MenuItem::new(tr("Ses aç…")).icon(icons::OPEN_FILE).show(ui) {
                     self.open_wave_dialog();
                 }
+                ui.separator();
+                if widgets::MenuItem::new(tr("Yeni ses oturumu (DAW)…")).icon(icons::MUSIC).show(ui)
+                {
+                    self.new_session_dialog();
+                }
+                if widgets::MenuItem::new(tr("Oturum aç…")).icon(icons::OPEN_FILE).show(ui) {
+                    self.open_session_dialog();
+                }
             })
             .response
             .on_hover_text(tr("Yeni belge"));
@@ -120,6 +131,7 @@ impl ReginaApp {
             self.img.active = a;
             if a.is_none() {
                 self.wave.active = None;
+                self.daw.active = None;
             }
         }
         if let Some(i) = close {
@@ -138,6 +150,7 @@ impl ReginaApp {
                     .stroke(egui::Stroke::new(1.0, theme::border_subtle())),
             )
             .show(ui, |ui| self.image_options_ui(ui));
+        self.link_bar_ui(ui, crate::links::DocKind::Image);
         egui::Panel::left("img-tools")
             .exact_size(theme::metrics().tool_button + 16.0)
             .resizable(false)

@@ -3784,3 +3784,759 @@ fn rulers_guides_pixel_grid_and_smoothing() {
     assert_eq!(pixel(h.state(), 179, 100)[1], 0, "vuruş sona ulaşmadı");
     assert_eq!(pixel(h.state(), 100, 100)[1], 0);
 }
+
+// ---------------------------------------------------------------------------
+// DAW (Faz 14)
+// ---------------------------------------------------------------------------
+
+/// İki ses kanallı, ilk kanalında 1. saniyeden başlayan 2 sn'lik sinüs klibi olan oturum.
+fn daw_harness() -> Harness<'static, ReginaApp> {
+    let mut h = harness();
+    {
+        let app = h.state_mut();
+        app.prefs.daw_snap = false;
+        app.create_session("Test", 48_000, 120.0, 4, 4);
+        app.daw_add_track(regina_seq::TrackKind::Audio);
+        let rate = 48_000usize;
+        let data: Vec<f32> = (0..rate * 2)
+            .flat_map(|i| {
+                let v = (i as f32 * 440.0 * std::f32::consts::TAU / rate as f32).sin() * 0.5;
+                [v, v]
+            })
+            .collect();
+        let src = regina_seq::model::Source::from_interleaved("Sinüs", 2, &data);
+        let t = app.daw.tab_mut().expect("oturum");
+        t.edit_once("Klip ekle", |s| {
+            let clip = regina_seq::Clip::new(&src, 48_000);
+            s.sources.insert(src.clone());
+            s.tracks[0].clips.push(clip);
+        });
+        t.history.mark_saved();
+        t.view.request_fit = false;
+        t.view.spp = 480.0; // 100 px / sn
+        t.view.x0 = 0.0;
+    }
+    h.run_steps(4);
+    h
+}
+
+/// Oturumdaki örneğin ekran konumu (`track` kanalının dikey ortasında).
+fn daw_pos(app: &ReginaApp, track: usize, sample: i64) -> Pos2 {
+    let t = app.daw.tab().expect("oturum");
+    let lanes = t.view.lanes_rect.expect("görünüm çizilmedi");
+    let rows = crate::daw_ws::arrange::layout_rows(t, lanes.top(), lanes.left(), lanes.right());
+    let r = rows.iter().find(|r| r.index == track).expect("kanal");
+    pos2(t.view.x_of(sample, lanes.left()), r.rect.center().y + 6.0)
+}
+
+fn daw_clip(app: &ReginaApp, track: usize, i: usize) -> regina_seq::Clip {
+    app.daw.tab().expect("oturum").session.tracks[track].clips[i].clone()
+}
+
+#[test]
+fn daw_drag_moves_clip_across_tracks_in_one_step() {
+    let mut h = daw_harness();
+    assert!(h.state().daw.is_active());
+    let from = daw_pos(h.state(), 0, 48_000 * 2);
+    let to = daw_pos(h.state(), 1, 48_000 * 2) + egui::vec2(100.0, 0.0);
+    drag(&mut h, from, to);
+    let t = h.state().daw.tab().expect("oturum");
+    assert!(t.session.tracks[0].clips.is_empty(), "klip ilk kanalda kaldı");
+    let c = &t.session.tracks[1].clips[0];
+    assert!((c.start - 96_000).abs() <= 960, "başlangıç {}", c.start);
+    let labels: Vec<_> = t.history.labels().collect();
+    assert_eq!(labels.last(), Some(&"Klipleri taşı"));
+    assert_eq!(labels.iter().filter(|l| **l == "Klipleri taşı").count(), 1);
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Z);
+    h.run_steps(2);
+    assert_eq!(daw_clip(h.state(), 0, 0).start, 48_000);
+}
+
+#[test]
+fn daw_edges_trim_and_fade() {
+    let mut h = daw_harness();
+    // Sağ kenarı 0,5 sn içeri çek
+    let end = daw_pos(h.state(), 0, 48_000 * 3) - egui::vec2(3.0, 0.0);
+    drag(&mut h, end, end - egui::vec2(50.0, 0.0));
+    let c = daw_clip(h.state(), 0, 0);
+    assert!((c.length - 72_000).abs() <= 960, "uzunluk {}", c.length);
+    assert_eq!(c.start, 48_000);
+    // Sol kenar: başlangıç ileri, kaynak ofseti de ilerler
+    let start = daw_pos(h.state(), 0, 48_000) + egui::vec2(3.0, 0.0);
+    drag(&mut h, start, start + egui::vec2(25.0, 0.0));
+    let c2 = daw_clip(h.state(), 0, 0);
+    assert!((c2.start - 60_000).abs() <= 960, "başlangıç {}", c2.start);
+    assert_eq!(c2.start + c2.length, c.start + c.length);
+    assert!((c2.offset - 12_000).abs() <= 960, "ofset {}", c2.offset);
+    // Giriş solması tutamağı (üst şerit)
+    let t = h.state().daw.tab().expect("oturum");
+    let lanes = t.view.lanes_rect.expect("görünüm");
+    let rows = crate::daw_ws::arrange::layout_rows(t, lanes.top(), lanes.left(), lanes.right());
+    let y = rows[0].rect.top() + 7.0;
+    let x = t.view.x_of(c2.start, lanes.left());
+    drag(&mut h, pos2(x, y), pos2(x + 30.0, y));
+    let c3 = daw_clip(h.state(), 0, 0);
+    assert!((c3.fade_in - 14_400).abs() <= 960, "solma {}", c3.fade_in);
+}
+
+#[test]
+fn daw_keys_split_delete_duplicate_and_undo() {
+    let mut h = daw_harness();
+    // Klibe tıkla: seçer ve çalma başını oraya taşır
+    let p = daw_pos(h.state(), 0, 72_000);
+    click_at(&mut h, p, egui::PointerButton::Primary);
+    h.run_steps(2);
+    let t = h.state().daw.tab().expect("oturum");
+    assert_eq!(t.sel_clips.len(), 1);
+    assert!((t.cursor - 72_000).abs() <= 480, "imleç {}", t.cursor);
+    h.key_press(egui::Key::S);
+    h.run_steps(2);
+    assert_eq!(h.state().daw.tab().map(|t| t.session.tracks[0].clips.len()), Some(2));
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+    h.run_steps(1);
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::D);
+    h.run_steps(2);
+    assert_eq!(h.state().daw.tab().map(|t| t.session.tracks[0].clips.len()), Some(4));
+    h.key_press(egui::Key::Delete);
+    h.run_steps(2);
+    assert_eq!(h.state().daw.tab().map(|t| t.session.tracks[0].clips.len()), Some(2));
+    for _ in 0..3 {
+        h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Z);
+        h.run_steps(1);
+    }
+    h.run_steps(1);
+    assert_eq!(h.state().daw.tab().map(|t| t.session.tracks[0].clips.len()), Some(1));
+    // Video kısayolları DAW'da çalışmaz; boşluk testte cihaz açmaz
+    let before = h.state().ed.project.sequence.video_tracks[0].clips.len();
+    h.key_press(egui::Key::Space);
+    h.run_steps(1);
+    assert!(!h.state().daw.is_playing());
+    assert_eq!(h.state().ed.project.sequence.video_tracks[0].clips.len(), before);
+    // L döngüyü açar, K metronomu
+    h.key_press(egui::Key::L);
+    h.key_press(egui::Key::K);
+    h.run_steps(2);
+    let s = &h.state().daw.tab().expect("oturum").session;
+    assert!(s.loop_on && s.loop_range.is_some() && s.metronome);
+}
+
+#[test]
+fn daw_ruler_drag_sets_loop_and_lane_adds_automation() {
+    let mut h = daw_harness();
+    let lanes = h.state().daw.tab().and_then(|t| t.view.lanes_rect).expect("görünüm");
+    let y = lanes.top() - crate::daw_ws::arrange::RULER_H + 6.0;
+    drag(&mut h, pos2(lanes.left() + 100.0, y), pos2(lanes.left() + 300.0, y));
+    let lr = h.state().daw.tab().and_then(|t| t.session.loop_range).expect("döngü");
+    assert!((lr.0 - 48_000).abs() <= 960 && (lr.1 - 144_000).abs() <= 960, "{lr:?}");
+    // Otomasyon şeridi: A düğmesi, sonra şeride tıkla
+    let id = h.state().daw.tab().map(|t| t.session.tracks[0].id).expect("kanal");
+    h.state_mut()
+        .daw
+        .tab_mut()
+        .expect("oturum")
+        .lanes
+        .insert(id, regina_seq::model::AutoTarget::Volume);
+    h.run_steps(2);
+    let t = h.state().daw.tab().expect("oturum");
+    let rows = crate::daw_ws::arrange::layout_rows(t, lanes.top(), lanes.left(), lanes.right());
+    let lane = rows[0].lane.expect("şerit");
+    let p = pos2(lanes.left() + 200.0, lane.center().y);
+    click_at(&mut h, p, egui::PointerButton::Primary);
+    h.run_steps(2);
+    drag(&mut h, p, p + egui::vec2(0.0, 10.0));
+    let t = h.state().daw.tab().expect("oturum");
+    let pts =
+        &t.session.tracks[0].lane(&regina_seq::model::AutoTarget::Volume).expect("şerit").points;
+    assert!(!pts.is_empty(), "nokta eklenmedi");
+}
+
+#[test]
+fn daw_save_open_and_tabs() {
+    let mut h = daw_harness();
+    let dir = std::env::temp_dir().join(format!("regina-daw-ui-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("klasör");
+    let path = dir.join("Oturum.raudio");
+    assert!(h.state_mut().save_session_to(&path));
+    assert!(!h.state().daw.tab().expect("oturum").is_dirty());
+    h.state_mut().daw.close(0);
+    h.run_steps(2);
+    assert!(!h.state().daw.is_active());
+    // Ses aç yolu oturumu DAW'da açar
+    assert!(h.state_mut().open_wave(&path));
+    h.run_steps(3);
+    assert!(h.state().daw.is_active() && h.state().wave.tabs.is_empty());
+    let s = &h.state().daw.tab().expect("oturum").session;
+    assert_eq!(s.tracks.len(), 2);
+    assert_eq!(s.tracks[0].clips.len(), 1);
+    // Ses belgesi açılınca DAW arkaya geçer, video sekmesi ikisini de kapatır
+    let doc = regina_wave::WaveDoc::from_interleaved("Ses", 48_000, 1, &[0.0; 4800]);
+    let i = h.state_mut().wave.open_doc(doc, None);
+    h.state_mut().activate_wave(Some(i));
+    h.run_steps(2);
+    assert!(h.state().wave.is_active() && h.state().daw.active.is_none());
+    h.state_mut().activate_daw(Some(0));
+    h.run_steps(2);
+    assert!(h.state().daw.is_active() && h.state().wave.active.is_none());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn daw_workspace_is_accessible() {
+    use crate::daw_ws::dialogs::{DawDialog, ExportRange};
+    let mut h = daw_harness();
+    {
+        let app = h.state_mut();
+        let _ = app.daw_run(vec![
+            regina_seq::command::SeqCommand::AddTrack {
+                kind: regina_seq::TrackKind::Bus,
+                name: Some("Yankı".into()),
+                index: None,
+                parent: None,
+            },
+            regina_seq::command::SeqCommand::AddInsert {
+                track: "1".into(),
+                effect: "compressor".into(),
+                plugin: None,
+                index: None,
+                params: Default::default(),
+                sidechain: Some("2".into()),
+            },
+            regina_seq::command::SeqCommand::AddSend {
+                track: "1".into(),
+                target: "Yankı".into(),
+                level_db: Some(-6.0),
+                pre_fader: false,
+            },
+            regina_seq::command::SeqCommand::AddMarker {
+                at: regina_seq::command::Pos::Secs(1.5),
+                name: "Nakarat".into(),
+            },
+        ]);
+        let t = app.daw.tab_mut().expect("oturum");
+        let id = t.session.tracks[0].id;
+        t.sel_track = Some(id);
+        t.sel_clips = vec![t.session.tracks[0].clips[0].id];
+        t.lanes.insert(id, regina_seq::model::AutoTarget::Volume);
+        t.time_sel = Some((48_000, 96_000));
+    }
+    h.run_steps(3);
+    check_a11y(&h);
+    let ins = {
+        let t = h.state().daw.tab().expect("oturum");
+        t.session.tracks[0].ch.inserts[0].id()
+    };
+    let track = h.state().daw.tab().map(|t| t.session.tracks[0].id);
+    let dialogs: Vec<Box<dyn Fn(&mut ReginaApp)>> = vec![
+        Box::new(|a| a.new_session_dialog()),
+        Box::new(|a| a.daw.dialog = Some(DawDialog::audio_settings(&a.prefs))),
+        Box::new(|a| a.daw_export_dialog(false)),
+        Box::new(|a| {
+            a.daw.dialog = Some(DawDialog::Export {
+                stems: true,
+                range: ExportRange::Selection,
+                ext: "flac",
+                tail: 1.0,
+                bypass_master: true,
+            })
+        }),
+        Box::new(|a| a.daw.dialog = Some(DawDialog::ConfirmClose { index: 0, quit: false })),
+        Box::new(move |a| a.daw.dialog = Some(DawDialog::InsertEditor { track, insert: ins })),
+        Box::new(move |a| {
+            a.daw.dialog =
+                Some(DawDialog::RenameTrack { track: track.expect("kanal"), name: "Vokal".into() })
+        }),
+    ];
+    for open in &dialogs {
+        open(h.state_mut());
+        h.run_steps(3);
+        check_a11y(&h);
+        h.state_mut().daw.dialog = None;
+        h.run_steps(1);
+    }
+    // Mikser ve denetçi kapalıyken de çizilir
+    h.state_mut().daw.show_mixer = false;
+    h.state_mut().daw.show_inspector = false;
+    h.run_steps(2);
+    check_a11y(&h);
+}
+
+#[test]
+fn agent_edits_open_session_as_one_undo_step() {
+    use regina_agent::tools;
+    let mut h = daw_harness();
+    {
+        let app = h.state_mut();
+        let mut s = crate::agent::AppSession { app };
+        let out = tools::call(
+            &mut s,
+            "daw_apply",
+            &serde_json::json!({"commands": [
+                {"op": "add_track", "kind": "bus", "name": "Yankı"},
+                {"op": "add_send", "track": 1, "target": "Yankı", "level_db": -9},
+                {"op": "add_insert", "track": "Yankı", "effect": "reverb"},
+                {"op": "add_marker", "at": {"bar": 2}, "name": "Ajan"},
+            ]}),
+        );
+        // track 1 bir sayı: şema dize ister, ayrıştırma reddeder
+        assert!(out.expect("araç").is_error);
+        let out = tools::call(
+            &mut s,
+            "daw_apply",
+            &serde_json::json!({"commands": [
+                {"op": "add_track", "kind": "bus", "name": "Yankı"},
+                {"op": "add_send", "track": "1", "target": "Yankı", "level_db": -9},
+                {"op": "add_insert", "track": "Yankı", "effect": "reverb"},
+                {"op": "add_marker", "at": {"bar": 2}, "name": "Ajan"},
+            ]}),
+        )
+        .expect("araç");
+        assert!(!out.is_error, "{}", out.summary());
+        let info = tools::call(&mut s, "daw_info", &serde_json::json!({})).expect("araç");
+        let regina_agent::Content::Text { text } = &info.content[0] else { panic!("metin yok") };
+        let v: serde_json::Value = serde_json::from_str(text).expect("json");
+        assert_eq!(v["view"]["playing"], false);
+        assert_eq!(v["tracks"].as_array().expect("kanallar").len(), 3);
+        assert_eq!(v["tracks"][0]["clips"][0]["start"], 1.0);
+    }
+    h.run_steps(3);
+    let tab = h.state().daw.tab().expect("oturum");
+    assert_eq!(tab.session.markers.len(), 1);
+    assert_eq!(tab.session.tracks[0].ch.sends.len(), 1);
+    let labels: Vec<&str> = tab.history.labels().collect();
+    assert!(labels.last().is_some_and(|l| l.starts_with("Ajan")), "{labels:?}");
+    let app = h.state_mut();
+    let mut s = crate::agent::AppSession { app };
+    let out = tools::call(&mut s, "daw_undo", &serde_json::json!({})).expect("araç");
+    assert!(!out.is_error);
+    assert_eq!(s.app.daw.tab().expect("oturum").session.tracks.len(), 2);
+    let out =
+        tools::call(&mut s, "daw_close", &serde_json::json!({"discard": true})).expect("araç");
+    assert!(out.is_error, "kaydedilmemiş oturum ajan tarafından kapatılmamalı");
+}
+
+// ---------------------------------------------------------------------------
+// DAW II (Faz 15): MIDI düzenleyici, enstrüman denetçisi
+// ---------------------------------------------------------------------------
+
+/// Seçili yeni enstrüman kanalı ve onun üzerinde düzenleyicide açık boş MIDI klibi.
+fn midi_harness(kind: Option<&str>) -> (Harness<'static, ReginaApp>, regina_seq::TrackId) {
+    let mut h = daw_harness();
+    let track = {
+        let app = h.state_mut();
+        app.prefs.daw_snap = true;
+        app.daw_add_track(regina_seq::TrackKind::Instrument);
+        let t = app.daw.tab().expect("oturum");
+        let id = t.sel_track.expect("yeni kanal seçili");
+        if let Some(k) = kind {
+            let _ = app.daw_run(vec![regina_seq::command::SeqCommand::SetInstrument {
+                track: id.to_string(),
+                kind: Some(k.into()),
+                preset: None,
+                params: Default::default(),
+                plugin: None,
+                samples: Vec::new(),
+                clear_samples: false,
+            }]);
+        }
+        app.daw_new_midi_clip(id, 0);
+        id
+    };
+    h.run_steps(4);
+    (h, track)
+}
+
+fn midi_notes(app: &ReginaApp, track: regina_seq::TrackId) -> Vec<regina_seq::Note> {
+    let t = app.daw.tab().expect("oturum");
+    let ti = t.session.track_index(track).expect("kanal");
+    let c = &t.session.tracks[ti].clips[0];
+    let pid = c.pattern.expect("MIDI klibi");
+    t.session.pattern(pid).expect("desen").notes.clone()
+}
+
+#[test]
+fn piano_roll_click_adds_note_and_undo_removes_it() {
+    let (mut h, track) = midi_harness(None);
+    let (rect, ppb, x0, top, key_h) = {
+        let ed = h.state().daw.editor.as_ref().expect("düzenleyici açık");
+        assert!(!ed.steps, "synth kanalında piyano rulosu");
+        (ed.rect.expect("çizildi"), ed.ppb, ed.x0, ed.top, ed.key_h)
+    };
+    check_a11y(&h);
+    let gx = rect.left() + crate::daw_ws::piano::KEYS_W;
+    let gy = rect.top() + crate::daw_ws::piano::RULER_H;
+    // 1. vuruşun biraz sağı, 60 numaralı perde satırının ortası
+    let x = gx + ((1.0 - x0) as f32) * ppb + 4.0;
+    let y = gy + (top - 60.0 - 1.0) * key_h + key_h / 2.0;
+    click_at(&mut h, pos2(x, y), egui::PointerButton::Primary);
+    h.run_steps(2);
+    let notes = midi_notes(h.state(), track);
+    assert_eq!(notes.len(), 1, "{notes:?}");
+    assert_eq!(notes[0].pitch, 60);
+    assert!((notes[0].beat - 1.0).abs() < 1e-6, "ızgaraya yaslanmalı: {}", notes[0].beat);
+    h.state_mut().daw_undo();
+    h.run_steps(2);
+    assert!(midi_notes(h.state(), track).is_empty());
+}
+
+#[test]
+fn step_sequencer_toggles_drum_cells() {
+    let (mut h, track) = midi_harness(Some("drums"));
+    let rect = {
+        let ed = h.state().daw.editor.as_ref().expect("düzenleyici açık");
+        assert!(ed.steps, "davul kanalında adım sıralayıcı");
+        ed.rect.expect("çizildi")
+    };
+    check_a11y(&h);
+    let cell = |k: f32| {
+        pos2(
+            rect.left() + crate::daw_ws::piano::STEP_LABEL_W + 12.0 * k + 6.0,
+            rect.top() + crate::daw_ws::piano::STEP_H / 2.0,
+        )
+    };
+    click_at(&mut h, cell(0.0), egui::PointerButton::Primary);
+    h.run_steps(2);
+    let notes = midi_notes(h.state(), track);
+    assert_eq!(notes.len(), 1, "{notes:?}");
+    assert!(regina_seq::instruments::DRUM_VOICES[0].2.contains(&notes[0].pitch));
+    assert!(notes[0].beat.abs() < 1e-6);
+    // Aynı hücre kapatır
+    click_at(&mut h, cell(0.0), egui::PointerButton::Primary);
+    h.run_steps(2);
+    assert!(midi_notes(h.state(), track).is_empty());
+}
+
+#[test]
+fn instrument_inspector_and_patterns_are_accessible() {
+    let (mut h, track) = midi_harness(None);
+    {
+        let app = h.state_mut();
+        app.daw.editor = None;
+        app.daw.show_inspector = true;
+        let t = app.daw.tab_mut().expect("oturum");
+        t.sel_track = Some(track);
+        t.sel_clips.clear();
+    }
+    h.run_steps(3);
+    check_a11y(&h);
+    {
+        let app = h.state_mut();
+        let t = app.daw.tab_mut().expect("oturum");
+        let ti = t.session.track_index(track).expect("kanal");
+        t.sel_clips = vec![t.session.tracks[ti].clips[0].id];
+        app.daw.show_patterns = true;
+    }
+    h.run_steps(3);
+    check_a11y(&h);
+    for kind in ["sampler", "drums"] {
+        let _ = h.state_mut().daw_run(vec![regina_seq::command::SeqCommand::SetInstrument {
+            track: track.to_string(),
+            kind: Some(kind.into()),
+            preset: None,
+            params: Default::default(),
+            plugin: None,
+            samples: Vec::new(),
+            clear_samples: false,
+        }]);
+        h.state_mut().daw.tab_mut().expect("oturum").sel_clips.clear();
+        h.run_steps(3);
+        check_a11y(&h);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Uygulama içi Asistan (Faz 16)
+// ---------------------------------------------------------------------------
+
+/// Arayüzü kare kare çalıştırarak koşulu bekler (Asistan ayrı iş parçacığında yürür).
+fn wait_until(h: &mut Harness<'static, ReginaApp>, what: &str, f: impl Fn(&ReginaApp) -> bool) {
+    for _ in 0..400 {
+        h.run_steps(1);
+        if f(h.state()) {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    panic!("beklenen durum oluşmadı: {what}");
+}
+
+#[test]
+fn assistant_reads_freely_and_asks_before_editing() {
+    use regina_agent::assistant::testkit::{mock_api, text_reply, tool_call_reply};
+    let (url, seen) = mock_api(vec![
+        (200, tool_call_reply("toolu_1", "daw_info", &serde_json::json!({"clips": false}))),
+        (
+            200,
+            tool_call_reply(
+                "toolu_2",
+                "daw_apply",
+                &serde_json::json!({"commands": [{"op": "add_marker", "at": 1.0, "name": "Asistan"}]}),
+            ),
+        ),
+        (200, text_reply("İşaretçiyi ekledim.")),
+    ]);
+    crate::secrets::set_test_key(Some("sk-ant-test-key-1234567890"));
+    let mut h = daw_harness();
+    h.state_mut().assistant.base_url = Some(url);
+    h.state_mut().assistant.open = true;
+    h.run_steps(3);
+    check_a11y(&h);
+    let ctx = h.ctx.clone();
+    h.state_mut().assistant_send(&ctx, "Birinci saniyeye bir işaretçi koy".into());
+    wait_until(&mut h, "onay isteği", |a| a.agent.pending.is_some());
+    assert_eq!(h.state().agent.pending.as_ref().map(|p| p.tool.as_str()), Some("daw_apply"));
+    // Okuma aracı sormadan çalıştı, düzenleme henüz uygulanmadı
+    assert!(h.state().daw.tab().expect("oturum").session.markers.is_empty());
+    h.run_steps(2);
+    check_a11y(&h);
+    click_label(&mut h, "İzin ver", egui::PointerButton::Primary);
+    wait_until(&mut h, "tur sonu", |a| !a.assistant.is_running());
+    let tab = h.state().daw.tab().expect("oturum");
+    assert_eq!(tab.session.markers.len(), 1);
+    assert!(tab.history.labels().last().is_some_and(|l| l.starts_with("Ajan")));
+    let texts: Vec<&str> = h
+        .state()
+        .assistant
+        .items
+        .iter()
+        .filter_map(|i| match i {
+            crate::assistant_ui::Item::Assistant(t) => Some(t.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert!(texts.iter().any(|t| t.contains("İşaretçiyi ekledim")), "{texts:?}");
+    let reqs = seen.lock().expect("kilit");
+    assert_eq!(reqs.len(), 3);
+    // DAW çalışma alanında müzik araçları baştan yüklü, görsel araçları değil
+    let names: Vec<&str> = reqs[0]["tools"]
+        .as_array()
+        .expect("araçlar")
+        .iter()
+        .filter_map(|t| t["name"].as_str())
+        .collect();
+    assert!(names.contains(&"daw_apply") && names.contains(&"regina_tools"));
+    assert!(!names.iter().any(|n| n.starts_with("image_")));
+    // daw_info sonucu ikinci istekte modele gitti
+    let r = &reqs[1]["messages"].as_array().expect("mesajlar")[2]["content"][0];
+    assert_eq!(r["tool_use_id"], "toolu_1");
+    assert!(r["content"][0]["text"].as_str().is_some_and(|t| t.contains("tracks")));
+    drop(reqs);
+    h.run_steps(2);
+    check_a11y(&h);
+    // Yeni sohbet dökümü temizler
+    h.state_mut().assistant_new_chat();
+    assert!(h.state().assistant.messages.is_empty());
+    crate::secrets::set_test_key(None);
+}
+
+#[test]
+fn assistant_without_key_explains_and_stop_denies_pending() {
+    use egui_kittest::kittest::Queryable;
+    crate::secrets::set_test_key(None);
+    let mut h = harness();
+    h.state_mut().assistant.open = true;
+    h.run_steps(3);
+    assert!(h.query_by_label("Asistanı bağlayın").is_some(), "anahtar yokken açıklama");
+    assert!(h.query_by_label("Anthropic API anahtarı").is_some(), "anahtar alanı");
+    check_a11y(&h);
+    // Onay beklerken durdurmak isteği reddeder ve turu bitirir
+    use regina_agent::assistant::testkit::{mock_api, text_reply, tool_call_reply};
+    let (url, _) = mock_api(vec![
+        (
+            200,
+            tool_call_reply(
+                "toolu_1",
+                "video_apply",
+                &serde_json::json!({"commands": [{"op": "rename", "name": "X"}]}),
+            ),
+        ),
+        (200, text_reply("Tamam.")),
+    ]);
+    crate::secrets::set_test_key(Some("sk-ant-test-key-1234567890"));
+    h.state_mut().assistant.base_url = Some(url);
+    let ctx = h.ctx.clone();
+    h.state_mut().assistant_send(&ctx, "Projeyi yeniden adlandır".into());
+    wait_until(&mut h, "onay isteği", |a| a.agent.pending.is_some());
+    h.state_mut().assistant_stop();
+    wait_until(&mut h, "durma", |a| !a.assistant.is_running());
+    assert!(h.state().agent.pending.is_none());
+    assert_ne!(h.state().ed.project.name, "X");
+    // Konuşma geçerli: son mesaj araç sonucu (hata) ya da model yanıtı
+    let last = h.state().assistant.messages.last().cloned().expect("mesaj");
+    assert!(last["role"] == "user" || last["role"] == "assistant", "{last}");
+    crate::secrets::set_test_key(None);
+}
+
+// ---------------------------------------------------------------------------
+// Dinamik bağlantı (Faz 16)
+// ---------------------------------------------------------------------------
+
+fn link_dir(name: &str) -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join(format!("regina-link-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("klasör");
+    dir
+}
+
+/// Dosyanın değiştirilme zamanını ileri alır (dış uygulamanın kaydetmesi gibi).
+fn touch_later(p: &std::path::Path, secs: u64) {
+    let t = std::time::SystemTime::now() + std::time::Duration::from_secs(secs);
+    std::fs::File::options().write(true).open(p).expect("aç").set_modified(t).expect("zaman");
+}
+
+/// Video projesine bir görsel varlık ekleyip yerleştirir.
+fn add_linked_image(h: &mut Harness<'static, ReginaApp>, path: &std::path::Path) -> AssetId {
+    let info = regina_media::probe(path).expect("incele");
+    let asset = crate::links::asset_from_info(path, &info);
+    let id = asset.id;
+    let app = h.state_mut();
+    app.ed.apply("İçe aktar", |p| {
+        p.media.push(asset);
+        Ok(())
+    });
+    app.place_asset(id, Time::ZERO, None);
+    id
+}
+
+#[test]
+fn dynamic_link_badges_back_to_video_and_unlink() {
+    use crate::links::Editing;
+    let dir = link_dir("img");
+    let png = dir.join("kapak.png");
+    let doc = regina_image::ImageDoc::new("kapak", 32, 18, Some([10, 20, 30, 255]));
+    regina_image::file::save(&doc, &png, 95).expect("kaydet");
+    let mut h = harness();
+    let id = add_linked_image(&mut h, &png);
+    assert!(h.state().ed.project.asset_in_use(id));
+    h.state_mut().edit_asset(id);
+    assert_eq!(h.state().asset_editing(id), Some(Editing::Image(0)));
+    assert!(h.state().img.is_active());
+    h.run_steps(3);
+    check_a11y(&h);
+    assert!(label_center(&h, "Videoya dön").is_some(), "bağ çubuğu");
+    // Videoya dön: video çalışma alanı, varlığı kullanan klip seçili
+    click_label(&mut h, "Videoya dön", egui::PointerButton::Primary);
+    h.run_steps(2);
+    assert!(!h.state().img.is_active());
+    let sel = h.state().ed.selection.clone();
+    assert!(!sel.is_empty());
+    assert!(
+        sel.iter()
+            .all(|c| h.state().ed.project.sequence.clip(*c).and_then(|c| c.asset()) == Some(id))
+    );
+    check_a11y(&h);
+    // Tekrar düzenle: yeni sekme açılmaz, var olana geçilir
+    h.state_mut().edit_asset(id);
+    assert_eq!(h.state().img.tabs.len(), 1);
+    assert!(h.state().img.is_active());
+    h.run_steps(2);
+    // Bağı kopar: bağımsız kopya, bir sonraki kayıt yeni dosya ister
+    click_label(&mut h, "Bağı kopar", egui::PointerButton::Primary);
+    h.run_steps(2);
+    let t = &h.state().img.tabs[0];
+    assert!(t.linked_asset.is_none() && t.path.is_none());
+    assert!(t.doc.name.contains("kopya"));
+    assert_eq!(h.state().asset_editing(id), None);
+    assert!(label_center(&h, "Videoya dön").is_none());
+    check_a11y(&h);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn external_change_reloads_clean_tabs_and_flags_dirty_ones() {
+    let dir = link_dir("ext");
+    let png = dir.join("logo.png");
+    regina_image::file::save(
+        &regina_image::ImageDoc::new("logo", 16, 16, Some([255, 0, 0, 255])),
+        &png,
+        95,
+    )
+    .expect("kaydet");
+    let mut h = harness();
+    let id = add_linked_image(&mut h, &png);
+    h.state_mut().edit_asset(id);
+    h.run_steps(2);
+    // Değişiklik yok: başka uygulama dosyayı değiştirir → sessizce yeniden yüklenir, bağ korunur
+    regina_image::file::save(
+        &regina_image::ImageDoc::new("logo", 24, 12, Some([0, 255, 0, 255])),
+        &png,
+        95,
+    )
+    .expect("kaydet");
+    touch_later(&png, 10);
+    h.state_mut().check_external_changes();
+    let t = &h.state().img.tabs[0];
+    assert_eq!((t.doc.width, t.doc.height), (24, 12), "yeniden yüklendi");
+    assert!(!t.conflict && t.linked_asset == Some(id) && !t.is_dirty());
+    // Kaydedilmemiş değişiklik varken dış değişiklik → çakışma çubuğu, belge korunur
+    h.state_mut().image_run1(regina_image::command::ImageCommand::NewGroup { name: None });
+    assert!(h.state().img.tabs[0].is_dirty());
+    touch_later(&png, 20);
+    h.state_mut().check_external_changes();
+    assert!(h.state().img.tabs[0].conflict);
+    assert!(h.state().img.tabs[0].is_dirty(), "değişiklikler duruyor");
+    h.run_steps(3);
+    check_a11y(&h);
+    assert!(label_center(&h, "Diskteki sürümü yükle").is_some());
+    click_label(&mut h, "Benimkini koru", egui::PointerButton::Primary);
+    h.run_steps(2);
+    assert!(!h.state().img.tabs[0].conflict);
+    assert!(h.state().img.tabs[0].is_dirty());
+    // Yeniden çakışma ve diskteki sürümü yükle
+    touch_later(&png, 30);
+    h.state_mut().check_external_changes();
+    h.run_steps(2);
+    click_label(&mut h, "Diskteki sürümü yükle", egui::PointerButton::Primary);
+    h.run_steps(2);
+    let t = &h.state().img.tabs[0];
+    assert!(!t.conflict && !t.is_dirty() && t.linked_asset == Some(id));
+    // Kendi kaydımız çakışma sayılmaz
+    assert!(h.state_mut().save_image_to(&png));
+    h.state_mut().check_external_changes();
+    assert!(!h.state().img.tabs[0].conflict);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn daw_mix_is_placed_in_video_and_updated_in_place() {
+    let dir = link_dir("mix");
+    let mut h = daw_harness();
+    h.state_mut().daw.tab_mut().expect("oturum").path = Some(dir.join("Test.raudio"));
+    let wait_export = |h: &mut Harness<'static, ReginaApp>| {
+        for _ in 0..1000 {
+            h.run_steps(1);
+            if h.state().daw.export.is_none() {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        panic!("karışım bitmedi");
+    };
+    let assets0 = h.state().ed.project.media.len();
+    assert!(h.state().daw_mix_asset().is_none());
+    h.state_mut().daw_mix_to_video();
+    wait_export(&mut h);
+    let mix = dir.join("Test (mix).wav");
+    assert!(mix.exists());
+    let id = h.state().daw_mix_asset().expect("karışım varlığı");
+    let p = &h.state().ed.project;
+    assert_eq!(p.media.len(), assets0 + 1);
+    let clips: Vec<_> = p.sequence.all_clips().filter(|c| c.asset() == Some(id)).collect();
+    assert_eq!(clips.len(), 1);
+    assert_eq!(clips[0].start, Time::ZERO);
+    let d1 = p.asset(id).and_then(|a| a.duration).expect("süre");
+    assert!(d1.as_seconds() > 1.9, "{d1:?}");
+    // Oturum uzar, karışım tekrar gönderilir: aynı varlık ve klip, yeni süre
+    {
+        let t = h.state_mut().daw.tab_mut().expect("oturum");
+        t.edit_once("Klibi taşı", |s| s.tracks[0].clips[0].start = 48_000 * 2);
+    }
+    h.state_mut().daw_mix_to_video();
+    wait_export(&mut h);
+    let p = &h.state().ed.project;
+    assert_eq!(p.media.len(), assets0 + 1);
+    assert_eq!(p.sequence.all_clips().filter(|c| c.asset() == Some(id)).count(), 1);
+    let d2 = p.asset(id).and_then(|a| a.duration).expect("süre");
+    assert!(d2 > d1, "{d1:?} → {d2:?}");
+    assert_eq!(h.state().ed.history.undo_label(), Some("Sesi güncelle"));
+    let _ = std::fs::remove_dir_all(&dir);
+}

@@ -122,7 +122,7 @@ pub(crate) fn effects_ui(
 }
 
 /// Dikey seviye göstergesi.
-fn meter(ui: &mut Ui, level: (f32, f32), height: f32) {
+pub(crate) fn meter(ui: &mut Ui, level: (f32, f32), height: f32) {
     let (rect, _) = ui.allocate_exact_size(vec2(14.0, height), Sense::hover());
     let p = ui.painter_at(rect);
     p.rect_filled(rect, 2, theme::bg_0());

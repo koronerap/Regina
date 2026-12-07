@@ -15,6 +15,9 @@ use std::io::{Read, Write};
 use std::path::Path;
 
 pub const FORMAT: &str = "regina-package";
+/// Paket sürümü. 0.9'da donduruldu: bundan sonraki her biçim değişikliği sürümü artırır ve
+/// okuyucuya bir geçiş adımı ekler ([`PackageReader::document_with`]); eski dosyalar
+/// `regina-agent/tests/formats` örnekleriyle sınanır.
 pub const VERSION: u32 = 2;
 
 #[derive(Serialize, Deserialize)]
@@ -98,19 +101,33 @@ impl PackageWriter {
 /// Okunan paket.
 pub struct PackageReader {
     zip: zip::ZipArchive<std::io::BufReader<std::fs::File>>,
+    /// Okunan belgenin paket sürümü (`document` çağrısından sonra).
+    version: Option<u32>,
 }
 
 impl PackageReader {
     pub fn open(path: &Path) -> Result<Self, DocError> {
         let file = std::fs::File::open(path)?;
-        Ok(PackageReader { zip: zip::ZipArchive::new(std::io::BufReader::new(file))? })
+        Ok(PackageReader {
+            zip: zip::ZipArchive::new(std::io::BufReader::new(file))?,
+            version: None,
+        })
     }
 
     /// Belgeyi ve türünü okur.
     pub fn document<T: DeserializeOwned>(&mut self) -> Result<(DocKind, T), DocError> {
+        self.document_with(|_, _, _| {})
+    }
+
+    /// Belgeyi okur; dosya eski bir paket sürümündeyse belge JSON'u önce `upgrade` ile
+    /// güncellenir (`from` = dosyadaki sürüm). Yeni sürüm dosyalar reddedilir.
+    pub fn document_with<T: DeserializeOwned>(
+        &mut self,
+        upgrade: impl FnOnce(DocKind, u32, &mut serde_json::Value),
+    ) -> Result<(DocKind, T), DocError> {
         let mut s = String::new();
         self.zip.by_name("manifest.json")?.read_to_string(&mut s)?;
-        let m: Manifest<T> = serde_json::from_str(&s)?;
+        let m: Manifest<serde_json::Value> = serde_json::from_str(&s)?;
         if m.format != FORMAT {
             return Err(DocError::Invalid(format!("biçim '{}'", m.format)));
         }
@@ -120,7 +137,17 @@ impl PackageReader {
                 m.version
             )));
         }
-        Ok((m.kind, m.doc))
+        let mut doc = m.doc;
+        if m.version < VERSION {
+            upgrade(m.kind, m.version, &mut doc);
+        }
+        self.version = Some(m.version);
+        Ok((m.kind, serde_json::from_value(doc)?))
+    }
+
+    /// Okunan belgenin paket sürümü (`document` çağrılmadıysa `None`).
+    pub fn version(&self) -> Option<u32> {
+        self.version
     }
 
     pub fn blob(&mut self, key: &str) -> Result<Vec<u8>, DocError> {
@@ -201,5 +228,40 @@ mod tests {
         }
         let mut r = PackageReader::open(&path).expect("aç");
         assert!(r.document::<serde_json::Value>().is_err());
+        // Yeni sürüm reddedilir, eski sürüm geçiş adımından geçer
+        let write = |version: u32| {
+            let f = std::fs::File::create(&path).expect("dosya");
+            let mut z = zip::ZipWriter::new(f);
+            z.start_file("manifest.json", zip::write::SimpleFileOptions::default()).expect("z");
+            let m = format!(
+                r#"{{"format":"{FORMAT}","version":{version},"kind":"Image","doc":{{"eski_ad":"x"}}}}"#
+            );
+            z.write_all(m.as_bytes()).expect("w");
+            z.finish().expect("bitir");
+        };
+        write(VERSION + 1);
+        let err = PackageReader::open(&path).expect("aç").document::<serde_json::Value>();
+        assert!(err.is_err_and(|e| e.to_string().contains("yeni")));
+        write(1);
+        let mut r = PackageReader::open(&path).expect("aç");
+        let mut seen = None;
+        let (kind, doc): (DocKind, serde_json::Value) = r
+            .document_with(|k, from, d| {
+                seen = Some((k, from));
+                if let Some(v) = d.as_object_mut().and_then(|o| o.remove("eski_ad")) {
+                    d["ad"] = v;
+                }
+            })
+            .expect("belge");
+        assert_eq!(kind, DocKind::Image);
+        assert_eq!(seen, Some((DocKind::Image, 1)));
+        assert_eq!(doc, serde_json::json!({"ad": "x"}));
+        assert_eq!(r.version(), Some(1));
+        // Güncel sürümde geçiş çağrılmaz
+        write(VERSION);
+        let mut r = PackageReader::open(&path).expect("aç");
+        let (_, doc): (DocKind, serde_json::Value) =
+            r.document_with(|_, _, _| panic!("çağrılmamalı")).expect("belge");
+        assert_eq!(doc["eski_ad"], "x");
     }
 }
