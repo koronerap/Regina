@@ -1,0 +1,17 @@
+[package]
+name = "regina-doc"
+description = "Regina belge çerçevesi: belge kimliği ve türü, geri al geçmişi, paket biçimi"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+uuid.workspace = true
+zip = { version = "2", default-features = false, features = ["deflate"] }
+
+[lints]
+workspace = true

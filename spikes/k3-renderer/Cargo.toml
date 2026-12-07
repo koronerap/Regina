@@ -1,0 +1,18 @@
+# K3 çizici spike'ı (Faz 12): Vello (GPU) ↔ vello_cpu ↔ lyon tessellation.
+# Çalışma alanının dışında tutulur; ayrı derlenir: `cargo run --release` (bu klasörde).
+[package]
+name = "k3-renderer-spike"
+version = "0.0.0"
+edition = "2024"
+publish = false
+license = "GPL-3.0-or-later"
+
+[workspace]
+
+[dependencies]
+vello = "0.12"
+vello_cpu = { version = "0.4", features = ["multithreading"] }
+lyon_tessellation = "1.0"
+wgpu = "30"
+pollster = "0.4"
+png = "0.18"

@@ -179,6 +179,144 @@ pub fn conform_audio(
     Ok(written)
 }
 
+/// Özgün örnekleme hızında ve kanal sayısında çözülmüş ses (ses düzenleyicisi için).
+#[derive(Clone, Debug, Default)]
+pub struct DecodedAudio {
+    pub sample_rate: u32,
+    pub channels: usize,
+    /// İç içe f32 örnekler.
+    pub samples: Vec<f32>,
+}
+
+impl DecodedAudio {
+    pub fn frames(&self) -> usize {
+        self.samples.len() / self.channels.max(1)
+    }
+}
+
+/// Dosyanın en iyi ses akışını özgün hızında çözer; kanal sayısı `max_channels` ile sınırlanır
+/// (fazlası FFmpeg ile o düzene indirilir). `progress(oran)` false dönerse iptal edilir.
+pub fn decode_audio(
+    path: &Path,
+    max_channels: usize,
+    mut progress: impl FnMut(f32) -> bool,
+) -> Result<DecodedAudio> {
+    init();
+    let mut input = ffmpeg::format::input(path)?;
+    let stream = input.streams().best(ffmpeg::media::Type::Audio).ok_or(MediaError::NoStream)?;
+    let stream_index = stream.index();
+    let ctx = ffmpeg::codec::context::Context::from_parameters(stream.parameters())?;
+    let mut decoder = ctx.decoder().audio()?;
+    let total_secs = if input.duration() > 0 {
+        input.duration() as f64 / ffmpeg::ffi::AV_TIME_BASE as f64
+    } else {
+        0.0
+    };
+    let mut out = DecodedAudio::default();
+    let mut resampler: Option<ffmpeg::software::resampling::Context> = None;
+    let mut frame = ffmpeg::frame::Audio::empty();
+    let mut out_frame = ffmpeg::frame::Audio::empty();
+    let mut packet = ffmpeg::Packet::empty();
+    let mut eof_sent = false;
+    let mut last_report = 0usize;
+
+    fn take(out: &mut DecodedAudio, f: &ffmpeg::frame::Audio) {
+        let n = f.samples() * out.channels;
+        if n == 0 {
+            return;
+        }
+        let data = f.data(0);
+        let bytes = (n * 4).min(data.len());
+        out.samples.extend(
+            data[..bytes].chunks_exact(4).map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]])),
+        );
+    }
+
+    'outer: loop {
+        loop {
+            match decoder.receive_frame(&mut frame) {
+                Ok(()) => {
+                    let layout = if frame.channel_layout().is_empty() {
+                        ffmpeg::ChannelLayout::default(frame.channels() as i32)
+                    } else {
+                        frame.channel_layout()
+                    };
+                    frame.set_channel_layout(layout);
+                    if resampler.is_none() {
+                        let ch = (frame.channels() as usize).clamp(1, max_channels.max(1));
+                        let out_layout = if ch == frame.channels() as usize {
+                            layout
+                        } else {
+                            ffmpeg::ChannelLayout::default(ch as i32)
+                        };
+                        out.channels = ch;
+                        out.sample_rate = frame.rate();
+                        resampler = Some(ffmpeg::software::resampling::Context::get(
+                            frame.format(),
+                            layout,
+                            frame.rate(),
+                            ffmpeg::format::Sample::F32(ffmpeg::format::sample::Type::Packed),
+                            out_layout,
+                            frame.rate(),
+                        )?);
+                    }
+                    if let Some(rs) = resampler.as_mut() {
+                        rs.run(&frame, &mut out_frame)?;
+                        take(&mut out, &out_frame);
+                    }
+                }
+                Err(ffmpeg::Error::Eof) => break 'outer,
+                Err(ffmpeg::Error::Other { errno }) if errno == ffmpeg::util::error::EAGAIN => {
+                    if eof_sent {
+                        break 'outer;
+                    }
+                    break;
+                }
+                Err(e) => {
+                    tracing::debug!("ses çözme hatası atlandı: {e}");
+                    if eof_sent {
+                        break 'outer;
+                    }
+                    break;
+                }
+            }
+        }
+        match packet.read(&mut input) {
+            Ok(()) => {
+                if packet.stream() == stream_index {
+                    let _ = decoder.send_packet(&packet);
+                    let rate = out.sample_rate.max(1) as usize;
+                    let frames = out.frames();
+                    if total_secs > 0.0 && frames - last_report > rate {
+                        last_report = frames;
+                        let ratio = (frames as f64 / rate as f64 / total_secs).clamp(0.0, 1.0);
+                        if !progress(ratio as f32) {
+                            return Err(MediaError::Cancelled);
+                        }
+                    }
+                }
+            }
+            Err(_) => {
+                let _ = decoder.send_eof();
+                eof_sent = true;
+            }
+        }
+    }
+    if let Some(rs) = resampler.as_mut() {
+        while let Ok(Some(_)) = rs.flush(&mut out_frame) {
+            if out_frame.samples() == 0 {
+                break;
+            }
+            take(&mut out, &out_frame);
+        }
+    }
+    if out.channels == 0 {
+        return Err(MediaError::NoStream);
+    }
+    progress(1.0);
+    Ok(out)
+}
+
 /// Bellek eşlemeli uyumlanmış ses dosyası.
 pub struct PcmFile {
     path: PathBuf,

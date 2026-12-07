@@ -111,9 +111,11 @@ impl ReginaApp {
                         let _ = std::fs::remove_file(it.path());
                     }
                     match &status {
-                        QueueStatus::Done { .. } => {
-                            self.toasts.success(format!("{}: {}", tr("Render tamamlandı"), it.name))
-                        }
+                        QueueStatus::Done { .. } => self.toasts.success(format!(
+                            "{}: {}",
+                            tr("Dışa aktarma tamamlandı"),
+                            it.name
+                        )),
                         QueueStatus::Failed(e) => self.toasts.error(format!("{}: {e}", it.name)),
                         _ => {}
                     }

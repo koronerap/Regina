@@ -1,0 +1,17 @@
+{
+  "name": "regina",
+  "owner": {
+    "name": "Regina"
+  },
+  "metadata": {
+    "description": "Plugins for Regina, the open-source video, image and audio editor"
+  },
+  "plugins": [
+    {
+      "name": "regina",
+      "source": "./integrations/claude-code/regina",
+      "description": "Let Claude edit Regina projects: MCP tools for the open app or project files, plus editing skills",
+      "category": "productivity"
+    }
+  ]
+}

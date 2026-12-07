@@ -20,7 +20,7 @@ impl ReginaApp {
                 return;
             }
         };
-        let label = if extract { tr("Çıkar") } else { tr("Kaldır") };
+        let label = if extract { tr("Ayıkla") } else { tr("Kaldır") };
         let ok = self
             .ed
             .apply(label, |p| {

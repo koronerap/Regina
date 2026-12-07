@@ -12,11 +12,13 @@ OUT="dist/$NAME"
 
 if [ "${1:-}" != "--skip-build" ]; then
   echo "==> Release derlemesi"
-  cargo build --release -p regina-app
+  cargo build --release -p regina-app -p regina-cli
 fi
 
 rm -rf "$OUT" && mkdir -p "$OUT/lib"
 cp "$TARGET/release/regina" "$OUT/regina-bin"
+cp "$TARGET/release/regina-cli" "$OUT/regina-cli-bin"
+cp -R integrations "$OUT/integrations"
 cp README.md docs/kullanim.md "$OUT/" 2>/dev/null || true
 mkdir -p "$OUT/licenses"
 cp crates/regina-app/assets/fonts/*-LICENSE.txt crates/regina-app/assets/icons/LICENSE-PHOSPHOR.txt "$OUT/licenses/"
@@ -56,6 +58,12 @@ DIR="$(cd "$(dirname "$0")" && pwd)"
 export LD_LIBRARY_PATH="$DIR/lib:${LD_LIBRARY_PATH:-}"
 exec "$DIR/regina-bin" "$@"
 EOF
-chmod +x "$OUT/regina" "$OUT/regina-bin"
+cat > "$OUT/regina-cli" <<'EOF'
+#!/usr/bin/env bash
+DIR="$(cd "$(dirname "$0")" && pwd)"
+export LD_LIBRARY_PATH="$DIR/lib:${LD_LIBRARY_PATH:-}"
+exec "$DIR/regina-cli-bin" "$@"
+EOF
+chmod +x "$OUT/regina" "$OUT/regina-bin" "$OUT/regina-cli" "$OUT/regina-cli-bin"
 tar -C dist -czf "dist/$NAME.tar.gz" "$NAME"
 echo "==> Paket hazır: dist/$NAME.tar.gz"

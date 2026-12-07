@@ -1,0 +1,24 @@
+[package]
+name = "regina-cli"
+description = "Regina komut satırı: render, dışa aktarma, dönüştürme, betik ve MCP sunucusu"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "regina-cli"
+path = "src/main.rs"
+
+[dependencies]
+regina-core.workspace = true
+regina-media.workspace = true
+regina-agent.workspace = true
+regina-image.workspace = true
+regina-wave.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
+[lints]
+workspace = true

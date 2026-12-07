@@ -92,6 +92,10 @@ pub const SEQUENCE: &str = ph::FILM_SLATE;
 pub const PROJECT: &str = ph::FILM_REEL;
 pub const TRANSITION: &str = ph::INTERSECT;
 pub const PLUGIN: &str = ph::PUZZLE_PIECE;
+pub const AGENT: &str = ph::ROBOT;
+pub const PLUGS: &str = ph::PLUGS;
+pub const PLUGS_CONNECTED: &str = ph::PLUGS_CONNECTED;
+pub const X_CIRCLE: &str = ph::X_CIRCLE;
 pub const CAPTIONS: &str = ph::SUBTITLES;
 
 // --- Kütüphane -------------------------------------------------------------
@@ -177,6 +181,11 @@ pub const KEY_BACKSPACE: &str = ph::BACKSPACE;
 pub const ERROR: &str = ph::WARNING_CIRCLE;
 pub const INFO: &str = ph::INFO;
 pub const DOT: &str = ph::CIRCLE;
+/// Tuval boyutu çapası: seçili / seçili değil.
+pub const ANCHOR_ON: &str = ph::RECORD;
+pub const ANCHOR_OFF: &str = ph::CIRCLE;
+/// Alttaki katmana kırpılmış katman.
+pub const CLIPPED: &str = ph::ARROW_ELBOW_DOWN_RIGHT;
 pub const COMMAND: &str = ph::COMMAND;
 pub const SETTINGS: &str = ph::GEAR_SIX;
 pub const MENU: &str = ph::DOTS_THREE;
@@ -197,6 +206,47 @@ pub const NEW_FILE: &str = ph::FILE_PLUS;
 pub const BELL: &str = ph::BELL;
 pub const JOBS: &str = ph::LIST_CHECKS;
 pub const COMPARE: &str = ph::SQUARE_SPLIT_HORIZONTAL;
+
+// --- Görsel düzenleyici (Faz 10) ---------------------------------------------
+pub const TOOL_MOVE: &str = ph::ARROWS_OUT_CARDINAL;
+pub const TOOL_MARQUEE: &str = ph::SELECTION;
+pub const TOOL_ELLIPSE_SELECT: &str = ph::CIRCLE_DASHED;
+pub const TOOL_LASSO: &str = ph::LASSO;
+pub const TOOL_WAND: &str = ph::MAGIC_WAND;
+pub const TOOL_BRUSH: &str = ph::PAINT_BRUSH;
+pub const TOOL_ERASER: &str = ph::ERASER;
+pub const TOOL_BUCKET: &str = ph::PAINT_BUCKET;
+pub const TOOL_GRADIENT: &str = ph::GRADIENT;
+pub const TOOL_EYEDROPPER: &str = ph::EYEDROPPER;
+pub const TOOL_HAND: &str = ph::HAND;
+pub const TOOL_SPOT_HEAL: &str = ph::BANDAIDS;
+pub const TOOL_HEAL: &str = ph::FIRST_AID;
+pub const TOOL_CLONE: &str = ph::STAMP;
+pub const TOOL_DODGE: &str = ph::SUN_DIM;
+pub const TOOL_BURN: &str = ph::FLAME;
+pub const TOOL_BLUR: &str = ph::DROP;
+pub const TOOL_SHARPEN: &str = ph::TRIANGLE;
+pub const CONTENT_FILL: &str = ph::SPARKLE;
+pub const PERSPECTIVE: &str = ph::PERSPECTIVE;
+pub const WARP: &str = ph::GRID_FOUR;
+pub const LIQUIFY: &str = ph::WAVES;
+pub const TOOL_QUICK_SELECT: &str = ph::PAINT_BRUSH_BROAD;
+pub const QUICK_MASK: &str = ph::SELECTION_FOREGROUND;
+pub const REFINE_EDGE: &str = ph::SELECTION_PLUS;
+pub const ACTIONS: &str = ph::LIST_CHECKS;
+pub const BATCH: &str = ph::FILES;
+pub const LUT: &str = ph::SWATCHES;
+pub const PIXEL_GRID: &str = ph::GRID_FOUR;
+pub const LAYER_GROUP: &str = ph::FOLDER_SIMPLE;
+pub const SELECT_ALL: &str = ph::SELECTION_ALL;
+pub const SELECT_NONE: &str = ph::SELECTION_SLASH;
+pub const SELECT_INVERT: &str = ph::SELECTION_INVERSE;
+pub const SWAP_COLORS: &str = ph::SWAP;
+pub const ROTATE_CW: &str = ph::ARROW_CLOCKWISE;
+pub const ROTATE_CCW: &str = ph::ARROW_COUNTER_CLOCKWISE;
+pub const IMAGE_DOC: &str = ph::IMAGE_SQUARE;
+pub const MASK: &str = ph::SQUARE_HALF;
+pub const FIT: &str = ph::ARROWS_OUT;
 pub const LAYERS: &str = ph::STACK_SIMPLE;
 pub const RULER: &str = ph::RULER;
 pub const SHADOW: &str = ph::DROP_HALF_BOTTOM;
@@ -216,6 +266,17 @@ pub const VELOCITY: &str = ph::WAVE_SINE;
 pub const PEN: &str = ph::PEN_NIB;
 pub const TRACK: &str = ph::CROSSHAIR;
 pub const SPLIT_DIMENSIONS: &str = ph::ARROWS_SPLIT;
+// Vektör persona'sı (Faz 12)
+pub const TOOL_NODE: &str = ph::BEZIER_CURVE;
+pub const TOOL_PENCIL: &str = ph::PENCIL_SIMPLE;
+pub const TOOL_SLICE: &str = ph::KNIFE;
+pub const POLYGON: &str = ph::HEXAGON;
+pub const BOOL_UNION: &str = ph::UNITE;
+pub const BOOL_SUBTRACT: &str = ph::SUBTRACT;
+pub const BOOL_INTERSECT: &str = ph::INTERSECT;
+pub const BOOL_EXCLUDE: &str = ph::EXCLUDE;
+pub const VECTOR_LAYER: &str = ph::VECTOR_TWO;
+pub const MAGNET: &str = ph::MAGNET;
 
 /// Kurguya özgü, vektör olarak çizilen simgeler.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

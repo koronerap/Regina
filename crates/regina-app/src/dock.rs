@@ -24,10 +24,12 @@ pub enum Tab {
     Script,
     /// Renk düzeltme paneli (Ö39).
     Color,
+    /// Yapay zeka ajanlarının etkinliği ve izinleri (Faz 9).
+    Agent,
 }
 
 impl Tab {
-    pub const ALL: [Tab; 11] = [
+    pub const ALL: [Tab; 12] = [
         Tab::Program,
         Tab::Source,
         Tab::Timeline,
@@ -39,6 +41,7 @@ impl Tab {
         Tab::Jobs,
         Tab::Script,
         Tab::Color,
+        Tab::Agent,
     ];
 
     pub fn title(self) -> &'static str {
@@ -54,6 +57,7 @@ impl Tab {
             Tab::Jobs => tr("İş merkezi"),
             Tab::Script => tr("Betik konsolu"),
             Tab::Color => tr("Renk"),
+            Tab::Agent => tr("Ajan etkinliği"),
         }
     }
 
@@ -71,6 +75,7 @@ impl Tab {
             Tab::Jobs => icons::JOBS,
             Tab::Script => icons::SCRIPT,
             Tab::Color => icons::COLOR,
+            Tab::Agent => icons::AGENT,
         }
     }
 }
@@ -236,6 +241,7 @@ impl TabViewer for Viewer<'_> {
             Tab::Jobs => self.app.jobs_ui(ui),
             Tab::Script => self.app.script_panel_ui(ui),
             Tab::Color => self.app.color_panel_ui(ui),
+            Tab::Agent => self.app.agent_panel_ui(ui),
         }
     }
 
@@ -441,6 +447,7 @@ fn tab_min(tab: &Tab) -> egui::Vec2 {
         Tab::Markers | Tab::Jobs => egui::vec2(200.0, 120.0),
         Tab::Script => egui::vec2(320.0, 200.0),
         Tab::Color => egui::vec2(320.0, 220.0),
+        Tab::Agent => egui::vec2(260.0, 160.0),
         Tab::Scopes | Tab::Mixer => egui::vec2(240.0, 160.0),
     }
 }

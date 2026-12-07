@@ -210,14 +210,15 @@ const F_PANEL_PAD: usize = 0;
 const F_LIGHT: usize = 1;
 const F_REDUCE: usize = 2;
 const F_COMPACT: usize = 3;
+const F_CONTRAST: usize = 4;
 
 #[cfg(not(test))]
-static FLAGS: [AtomicU8; 4] =
-    [AtomicU8::new(8), AtomicU8::new(0), AtomicU8::new(0), AtomicU8::new(0)];
+static FLAGS: [AtomicU8; 5] =
+    [AtomicU8::new(8), AtomicU8::new(0), AtomicU8::new(0), AtomicU8::new(0), AtomicU8::new(0)];
 
 #[cfg(test)]
 thread_local! {
-    static FLAGS_T: std::cell::Cell<[u8; 4]> = const { std::cell::Cell::new([8, 0, 0, 0]) };
+    static FLAGS_T: std::cell::Cell<[u8; 5]> = const { std::cell::Cell::new([8, 0, 0, 0, 0]) };
 }
 
 fn flag(i: usize) -> u8 {
@@ -258,9 +259,48 @@ impl Density {
     }
 }
 
+const fn lerp_u8(a: u8, b: u8, num: u16, den: u16) -> u8 {
+    ((a as u16 * (den - num) + b as u16 * num) / den) as u8
+}
+
+/// `a`'dan `b`'ye `num/den` oranında yaklaşan renk (sabit bağlamda).
+const fn toward(a: Color32, b: Color32, num: u16, den: u16) -> Color32 {
+    Color32::from_rgb(
+        lerp_u8(a.r(), b.r(), num, den),
+        lerp_u8(a.g(), b.g(), num, den),
+        lerp_u8(a.b(), b.b(), num, den),
+    )
+}
+
+/// Yüksek kontrast (Ö41): ayrı bir palet değil, mevcut paletin dönüşümü. Bütün kenarlıklar
+/// denetim kenarlığına (≥ 3:1) çıkar; soluk metin normal metne, ipucu metni soluk metne yaklaşır.
+const fn high_contrast(p: Palette) -> Palette {
+    Palette {
+        border_subtle: p.border_control,
+        border: p.border_control,
+        border_strong: toward(p.border_control, p.text, 1, 3),
+        text_dim: toward(p.text_dim, p.text, 1, 2),
+        text_faint: toward(p.text_faint, p.text_dim, 1, 2),
+        ..p
+    }
+}
+
+pub const DARK_HC: Palette = high_contrast(DARK);
+pub const LIGHT_HC: Palette = high_contrast(LIGHT);
+
 /// Etkin palet.
 pub fn palette() -> &'static Palette {
-    if flag(F_LIGHT) == 1 { &LIGHT } else { &DARK }
+    match (flag(F_LIGHT) == 1, flag(F_CONTRAST) == 1) {
+        (false, false) => &DARK,
+        (true, false) => &LIGHT,
+        (false, true) => &DARK_HC,
+        (true, true) => &LIGHT_HC,
+    }
+}
+
+/// Yüksek kontrastı açar / kapatır (bir sonraki `configure` ile uygulanır).
+pub fn set_high_contrast(on: bool) {
+    set_flag(F_CONTRAST, on as u8);
 }
 
 /// Animasyonlar kısaltılsın / kapatılsın mı?
@@ -624,6 +664,7 @@ pub fn configure(ctx: &egui::Context, choice: ThemeChoice, density: Density, red
         Density::Compact => (egui::vec2(SPACE_2, SPACE_1), egui::vec2(SPACE_3, SPACE_1)),
     };
     ctx.all_styles_mut(|style| {
+        style.number_formatter = egui::style::NumberFormatter::new(crate::widgets::format_number);
         style.spacing.item_spacing = item;
         style.spacing.button_padding = pad;
         style.spacing.interact_size.y = m.control_h;
@@ -648,8 +689,20 @@ mod tests {
 
     /// Metin / zemin kontrastı her iki temada WCAG AA (raporun §3.2 tablosu).
     #[test]
+    fn high_contrast_borders_and_dim_text_are_stronger() {
+        for (p, hc) in [(DARK, DARK_HC), (LIGHT, LIGHT_HC)] {
+            for bg in [hc.bg_0, hc.bg_1, hc.bg_2] {
+                assert!(contrast(hc.border, bg) >= 3.0, "kenarlık / {bg:?}");
+                assert!(contrast(hc.border_subtle, bg) >= 3.0, "ince kenarlık / {bg:?}");
+            }
+            assert!(contrast(hc.text_dim, hc.bg_1) > contrast(p.text_dim, p.bg_1));
+            assert!(contrast(hc.text_faint, hc.bg_1) > contrast(p.text_faint, p.bg_1));
+        }
+    }
+
+    #[test]
     fn palettes_meet_wcag_aa() {
-        for p in [DARK, LIGHT] {
+        for p in [DARK, LIGHT, DARK_HC, LIGHT_HC] {
             for bg in [p.bg_0, p.bg_1, p.bg_2] {
                 assert!(contrast(p.text, bg) >= 7.0, "metin {:?} / {:?}", p.text, bg);
                 assert!(contrast(p.text_dim, bg) >= 4.5, "soluk metin {:?} / {:?}", p.text_dim, bg);

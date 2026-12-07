@@ -225,10 +225,10 @@ impl ReginaApp {
                 }
                 if r.region == RegionKind::Custom {
                     row(ui, "", |ui| {
-                        ui.num(egui::DragValue::new(&mut r.custom.0).prefix("x "));
-                        ui.num(egui::DragValue::new(&mut r.custom.1).prefix("y "));
-                        ui.num(egui::DragValue::new(&mut r.custom.2).range(16..=8192).prefix("G "));
-                        ui.num(egui::DragValue::new(&mut r.custom.3).range(16..=8192).prefix("Y "));
+                        ui.num(crate::widgets::dv(&mut r.custom.0).prefix("x "));
+                        ui.num(crate::widgets::dv(&mut r.custom.1).prefix("y "));
+                        ui.num(crate::widgets::dv(&mut r.custom.2).range(16..=8192).prefix("G "));
+                        ui.num(crate::widgets::dv(&mut r.custom.3).range(16..=8192).prefix("Y "));
                     });
                 }
                 row(ui, tr("Kare hızı"), |ui| {

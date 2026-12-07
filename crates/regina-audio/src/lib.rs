@@ -4,6 +4,7 @@
 
 pub mod clap;
 pub mod dsp;
+pub mod input;
 pub mod loudness;
 pub mod mixer;
 pub mod output;

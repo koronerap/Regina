@@ -83,6 +83,22 @@ pub struct Prefs {
     pub density: crate::theme::Density,
     /// Panel gövdelerinin iç boşluğu.
     pub panel_padding: crate::theme::PanelPadding,
+    /// Yüksek kontrast (kenarlıklar ve soluk metin güçlenir).
+    pub high_contrast: bool,
+    /// Gösterilmiş bağlamsal ipuçları (her biri bir kez).
+    pub seen_tips: Vec<String>,
+    /// Yapay zeka ajanlarının erişim düzeyi (canlı köprü).
+    pub agent_access: crate::agent::AgentAccess,
+    /// Son açılan görseller (Faz 10).
+    pub recent_images: Vec<PathBuf>,
+    /// Görsel dışa aktarımında JPEG kalitesi.
+    pub image_jpeg_quality: u8,
+    /// Son "Yeni görsel" boyutu.
+    pub last_image_size: (u32, u32),
+    /// Son açılan ses belgeleri (Faz 11).
+    pub recent_audio: Vec<PathBuf>,
+    /// Ses düzenleyicide kayıplı biçimlerin bit hızı (bps).
+    pub audio_bitrate: u32,
     /// Arayüz ölçeği (egui yakınlaştırma çarpanı, 0.8–2.0).
     pub ui_scale: f32,
     /// Animasyonları kapat.
@@ -133,6 +149,14 @@ impl Default for Prefs {
             theme: Default::default(),
             density: Default::default(),
             panel_padding: Default::default(),
+            high_contrast: false,
+            seen_tips: Vec::new(),
+            agent_access: crate::agent::AgentAccess::default(),
+            recent_images: Vec::new(),
+            image_jpeg_quality: 90,
+            last_image_size: (1920, 1080),
+            recent_audio: Vec::new(),
+            audio_bitrate: 192_000,
             ui_scale: 1.0,
             reduce_motion: false,
             tour_done: false,
@@ -178,6 +202,18 @@ impl Prefs {
         if let Ok(t) = serde_json::to_string_pretty(self) {
             let _ = std::fs::write(Self::path(), t);
         }
+    }
+
+    pub fn add_recent_image(&mut self, path: &Path) {
+        self.recent_images.retain(|p| p != path);
+        self.recent_images.insert(0, path.to_path_buf());
+        self.recent_images.truncate(12);
+    }
+
+    pub fn add_recent_audio(&mut self, path: &Path) {
+        self.recent_audio.retain(|p| p != path);
+        self.recent_audio.insert(0, path.to_path_buf());
+        self.recent_audio.truncate(12);
     }
 
     pub fn add_recent(&mut self, path: &Path) {

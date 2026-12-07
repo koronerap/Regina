@@ -1,0 +1,26 @@
+[package]
+name = "regina-agent"
+description = "Regina ajan kiti: MCP sunucusu, araç kataloğu, başsız oturum ve canlı uygulama köprüsü"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+regina-core.workspace = true
+regina-media.workspace = true
+regina-render.workspace = true
+regina-engine.workspace = true
+regina-doc.workspace = true
+regina-image.workspace = true
+regina-wave.workspace = true
+regina-raster.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+uuid.workspace = true
+dirs.workspace = true
+image.workspace = true
+tracing.workspace = true
+
+[lints]
+workspace = true

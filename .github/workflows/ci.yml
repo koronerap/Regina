@@ -76,3 +76,20 @@ jobs:
 
       - name: Testler (GPU yoksa GPU testleri kendini atlar)
         run: cargo test --workspace
+
+  android:
+    name: Android — çekirdek crate'ler (cargo check)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Rust araç zinciri
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - name: Bağımlılık önbelleği
+        uses: Swatinem/rust-cache@v2
+
+      - name: GPU ve FFmpeg gerektirmeyen crate'ler Android'de derlenir mi
+        run: cargo check --target aarch64-linux-android -p regina-core -p regina-doc -p regina-raster

@@ -4,7 +4,7 @@ members = ["crates/*"]
 default-members = ["crates/regina-app"]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.6.0"
 edition = "2024"
 rust-version = "1.85"
 license = "GPL-3.0-or-later"
@@ -16,6 +16,12 @@ regina-media = { path = "crates/regina-media" }
 regina-render = { path = "crates/regina-render" }
 regina-audio = { path = "crates/regina-audio" }
 regina-engine = { path = "crates/regina-engine" }
+regina-doc = { path = "crates/regina-doc" }
+regina-raster = { path = "crates/regina-raster" }
+regina-agent = { path = "crates/regina-agent" }
+regina-image = { path = "crates/regina-image" }
+regina-wave = { path = "crates/regina-wave" }
+regina-vector = { path = "crates/regina-vector" }
 
 # Arayüz
 eframe = { version = "0.37", default-features = false, features = ["wgpu", "default_fonts", "persistence"] }
@@ -42,6 +48,7 @@ serde_json = "1.0"
 roxmltree = "0.20"
 rhai = "1.27"
 thiserror = "2.0"
+signalsmith-stretch = "0.1"
 anyhow = "1.0"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }

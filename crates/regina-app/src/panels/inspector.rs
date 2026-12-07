@@ -1030,7 +1030,7 @@ impl ReginaApp {
                                 );
                                 row(ui, tr("Döndürme"), |ui| {
                                     ui.num(
-                                        egui::DragValue::new(&mut m.rotation)
+                                        crate::widgets::dv(&mut m.rotation)
                                             .speed(0.5)
                                             .suffix("°")
                                             .max_decimals(1),
@@ -1694,7 +1694,7 @@ impl ReginaApp {
                 ui.separator();
                 row(ui, tr("Klip kazancı"), |ui| {
                     ui.num(
-                        egui::DragValue::new(&mut c.clip_gain_db)
+                        crate::widgets::dv(&mut c.clip_gain_db)
                             .range(-48.0..=24.0)
                             .speed(0.1)
                             .suffix(" dB"),
@@ -1859,7 +1859,7 @@ impl ReginaApp {
         });
         row(ui, tr("Boyut"), |ui| {
             ui.num(
-                egui::DragValue::new(&mut td.font_size).range(6.0..=600.0).speed(0.5).suffix(" px"),
+                crate::widgets::dv(&mut td.font_size).range(6.0..=600.0).speed(0.5).suffix(" px"),
             );
         });
         row(ui, tr("Renk"), |ui| {
@@ -1883,10 +1883,10 @@ impl ReginaApp {
             }
         });
         row(ui, tr("Satır aralığı"), |ui| {
-            ui.num(egui::DragValue::new(&mut td.line_height).range(0.6..=3.0).speed(0.01));
+            ui.num(crate::widgets::dv(&mut td.line_height).range(0.6..=3.0).speed(0.01));
         });
         row(ui, tr("Harf aralığı"), |ui| {
-            ui.num(egui::DragValue::new(&mut td.letter_spacing).range(-20.0..=100.0).speed(0.2));
+            ui.num(crate::widgets::dv(&mut td.letter_spacing).range(-20.0..=100.0).speed(0.2));
         });
         row(ui, tr("Kaydırma"), |ui| {
             let mut on = td.wrap_width.is_some();
@@ -1894,7 +1894,7 @@ impl ReginaApp {
                 td.wrap_width = if on { Some(1200.0) } else { None };
             }
             if let Some(w) = &mut td.wrap_width {
-                ui.num(egui::DragValue::new(w).range(50.0..=8000.0).suffix(" px"));
+                ui.num(crate::widgets::dv(w).range(50.0..=8000.0).suffix(" px"));
             }
         });
         // Kontur
@@ -1906,9 +1906,7 @@ impl ReginaApp {
             }
             if let Some(o) = &mut td.outline {
                 color_edit(ui, &mut o.color);
-                ui.num(
-                    egui::DragValue::new(&mut o.width).range(0.5..=60.0).speed(0.2).suffix(" px"),
-                );
+                ui.num(crate::widgets::dv(&mut o.width).range(0.5..=60.0).speed(0.2).suffix(" px"));
             }
         });
         let mut has = td.shadow.is_some();
@@ -1926,13 +1924,13 @@ impl ReginaApp {
             }
             if let Some(s) = &mut td.shadow {
                 color_edit(ui, &mut s.color);
-                ui.num(egui::DragValue::new(&mut s.offset.x).speed(0.2).prefix("X "));
-                ui.num(egui::DragValue::new(&mut s.offset.y).speed(0.2).prefix("Y "));
+                ui.num(crate::widgets::dv(&mut s.offset.x).speed(0.2).prefix("X "));
+                ui.num(crate::widgets::dv(&mut s.offset.y).speed(0.2).prefix("Y "));
             }
         });
         if let Some(s) = &mut td.shadow {
             row(ui, tr("Yumuşaklık"), |ui| {
-                ui.num(egui::DragValue::new(&mut s.blur).range(0.0..=80.0).speed(0.2));
+                ui.num(crate::widgets::dv(&mut s.blur).range(0.0..=80.0).speed(0.2));
             });
         }
         let mut has = td.background.is_some();
@@ -1951,13 +1949,13 @@ impl ReginaApp {
             if let Some(b) = &mut td.background {
                 color_edit(ui, &mut b.color);
                 ui.num(
-                    egui::DragValue::new(&mut b.padding)
+                    crate::widgets::dv(&mut b.padding)
                         .range(0.0..=200.0)
                         .speed(0.3)
                         .prefix(format!("{} ", tr("İç boşluk"))),
                 );
                 ui.num(
-                    egui::DragValue::new(&mut b.radius)
+                    crate::widgets::dv(&mut b.radius)
                         .range(0.0..=200.0)
                         .speed(0.3)
                         .prefix(format!("{} ", tr("Köşe"))),
@@ -2006,7 +2004,7 @@ fn text_extras(ui: &mut Ui, td: &mut TextData) {
         if let Some(g) = &mut td.gradient {
             color_edit(ui, &mut g.start);
             color_edit(ui, &mut g.end);
-            ui.num(egui::DragValue::new(&mut g.angle).range(-360.0..=360.0).suffix("°"));
+            ui.num(crate::widgets::dv(&mut g.angle).range(-360.0..=360.0).suffix("°"));
         }
     });
     row(ui, tr("Eğri (yay)"), |ui| {
@@ -2037,11 +2035,9 @@ fn text_extras(ui: &mut Ui, td: &mut TextData) {
             ui.selectable_value(&mut ca.unit, CharAnimUnit::Word, tr("Kelime kelime"));
         });
         row(ui, tr("Gecikme / süre"), |ui| {
+            ui.num(crate::widgets::dv(&mut ca.stagger).range(0.0..=2.0).speed(0.005).suffix(" sn"));
             ui.num(
-                egui::DragValue::new(&mut ca.stagger).range(0.0..=2.0).speed(0.005).suffix(" sn"),
-            );
-            ui.num(
-                egui::DragValue::new(&mut ca.duration).range(0.02..=5.0).speed(0.01).suffix(" sn"),
+                crate::widgets::dv(&mut ca.duration).range(0.02..=5.0).speed(0.01).suffix(" sn"),
             );
         });
     }
@@ -2065,9 +2061,9 @@ fn text_extras(ui: &mut Ui, td: &mut TextData) {
     for (i, sp) in td.spans.iter_mut().enumerate() {
         ui.push_id(("span", i), |ui| {
             ui.horizontal(|ui| {
-                ui.num(egui::DragValue::new(&mut sp.start).range(0..=n));
+                ui.num(crate::widgets::dv(&mut sp.start).range(0..=n));
                 ui.label("–");
-                ui.num(egui::DragValue::new(&mut sp.end).range(0..=n));
+                ui.num(crate::widgets::dv(&mut sp.end).range(0..=n));
                 let mut has_col = sp.color.is_some();
                 if ui.checkbox(&mut has_col, "").on_hover_text(tr("Renk")).changed() {
                     sp.color = has_col.then(|| Color::rgb(1.0, 0.8, 0.2));
@@ -2330,10 +2326,10 @@ fn shape_section(ui: &mut Ui, sd: &mut ShapeData) {
         );
     });
     row(ui, tr("Boyut"), |ui| {
-        ui.num(egui::DragValue::new(&mut sd.size.x).range(4.0..=8000.0).prefix("G ").suffix(" px"));
+        ui.num(crate::widgets::dv(&mut sd.size.x).range(4.0..=8000.0).prefix("G ").suffix(" px"));
         if !matches!(sd.kind, ShapeKind::Arrow | ShapeKind::Line) {
             ui.num(
-                egui::DragValue::new(&mut sd.size.y).range(4.0..=8000.0).prefix("Y ").suffix(" px"),
+                crate::widgets::dv(&mut sd.size.y).range(4.0..=8000.0).prefix("Y ").suffix(" px"),
             );
         }
     });
@@ -2343,7 +2339,7 @@ fn shape_section(ui: &mut Ui, sd: &mut ShapeData) {
                 ui.add(egui::Slider::new(&mut sd.strength, 1.0..=64.0));
             });
             row(ui, tr("Köşe"), |ui| {
-                ui.num(egui::DragValue::new(&mut sd.corner_radius).range(0.0..=500.0));
+                ui.num(crate::widgets::dv(&mut sd.corner_radius).range(0.0..=500.0));
             });
         }
         ShapeKind::Spotlight => {
@@ -2351,7 +2347,7 @@ fn shape_section(ui: &mut Ui, sd: &mut ShapeData) {
                 ui.add(egui::Slider::new(&mut sd.strength, 0.0..=1.0));
             });
             row(ui, tr("Köşe"), |ui| {
-                ui.num(egui::DragValue::new(&mut sd.corner_radius).range(0.0..=500.0));
+                ui.num(crate::widgets::dv(&mut sd.corner_radius).range(0.0..=500.0));
             });
         }
         _ => {
@@ -2366,7 +2362,7 @@ fn shape_section(ui: &mut Ui, sd: &mut ShapeData) {
                     }
                 });
                 row(ui, tr("Köşe"), |ui| {
-                    ui.num(egui::DragValue::new(&mut sd.corner_radius).range(0.0..=500.0));
+                    ui.num(crate::widgets::dv(&mut sd.corner_radius).range(0.0..=500.0));
                 });
             }
             let mut has = sd.stroke.is_some();
@@ -2380,7 +2376,7 @@ fn shape_section(ui: &mut Ui, sd: &mut ShapeData) {
                 }
                 if let Some(s) = &mut sd.stroke {
                     color_edit(ui, &mut s.color);
-                    ui.num(egui::DragValue::new(&mut s.width).range(0.5..=100.0).suffix(" px"));
+                    ui.num(crate::widgets::dv(&mut s.width).range(0.5..=100.0).suffix(" px"));
                 }
             });
             if sd.kind == ShapeKind::Callout {
@@ -2392,9 +2388,7 @@ fn shape_section(ui: &mut Ui, sd: &mut ShapeData) {
                 .accessible_name(tr("Balon metni"));
                 row(ui, tr("Metin rengi"), |ui| {
                     color_edit(ui, &mut sd.text_color);
-                    ui.num(
-                        egui::DragValue::new(&mut sd.font_size).range(8.0..=300.0).suffix(" px"),
-                    );
+                    ui.num(crate::widgets::dv(&mut sd.font_size).range(8.0..=300.0).suffix(" px"));
                 });
             }
         }

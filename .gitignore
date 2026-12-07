@@ -39,6 +39,11 @@ desktop.ini
 /README.tr.md
 /docs/kullanim.md
 /docs/tasarim.md
+/docs/sozluk.md
+/docs/yol-haritasi-1.0.md
 /docs/acceptance/
 /docs/adr/
 /docs/arastirma/
+
+# Spike çıktıları
+spikes/*/out/

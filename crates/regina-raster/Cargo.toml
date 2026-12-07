@@ -1,0 +1,20 @@
+[package]
+name = "regina-raster"
+description = "Regina piksel motoru: seyrek döşemeli görüntü, seçim maskesi, karışım modları, fırça, dolgu, dönüştürme, ayarlar ve filtreler"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "bmp", "gif", "tiff"] }
+rayon = "1"
+# ICC renk yönetimi (saf Rust; image zaten bağımlı)
+moxcms = "0.8"
+serde.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[lints]
+workspace = true

@@ -589,6 +589,151 @@ fn cinematic() -> Project {
 
 /// Bir tema rengi alanını uygular: bağlı metinlerin yazı rengi, şekillerin dolgusu, renk
 /// kliplerinin rengi.
+/// Örnek proje (8.16): medyasız, kısa; her bölüm bir özelliği gösterir ve başında notlu bir
+/// işaretçi taşır (İşaretçiler panelinden okunur).
+pub fn sample_project() -> Project {
+    let mut p = project(1920, 1080, Rational::FPS_30);
+    p.name = tr("Örnek proje").to_string();
+    p.sequence.name = tr("Sekans 1").to_string();
+    let t = tracks(&mut p, 4);
+    let bg = Color::rgb(0.07, 0.09, 0.13);
+    let accent = Color::rgb(0.25, 0.60, 0.95);
+    // 1) Başlık ve animasyonlar
+    put(&mut p, t[0], solid(tr("Zemin"), bg, 0.0, 8.0));
+    put(
+        &mut p,
+        t[2],
+        text(
+            tr("Regina'ya hoş geldiniz"),
+            110.0,
+            Color::WHITE,
+            true,
+            0.3,
+            3.7,
+            Vec2::new(0.0, -20.0),
+            Some(AnimationKind::Pop),
+        ),
+    );
+    put(
+        &mut p,
+        t[3],
+        text(
+            tr("Bu proje her özelliği bir bölümde gösterir"),
+            46.0,
+            Color::rgb(0.80, 0.85, 0.92),
+            false,
+            0.8,
+            3.2,
+            Vec2::new(0.0, 90.0),
+            Some(AnimationKind::SlideUp),
+        ),
+    );
+    // 2) Keyframe: soldan sağa kayan kare
+    let mut sq = rect(tr("Hareketli kare"), 180.0, 180.0, accent, 4.0, 4.0, Vec2::new(-600.0, 0.0));
+    sq.transform.position.set_key(Time::ZERO, Vec2::new(-600.0, 0.0));
+    sq.transform.position.set_key(secs(3.5), Vec2::new(600.0, 0.0));
+    put(&mut p, t[1], sq);
+    put(
+        &mut p,
+        t[2],
+        text(
+            tr("Keyframe animasyonu: Özellikler'deki elmas düğmesiyle"),
+            44.0,
+            Color::WHITE,
+            false,
+            4.0,
+            4.0,
+            Vec2::new(0.0, 300.0),
+            None,
+        ),
+    );
+    // 3) Geçiş: iki renk arasında çözülme
+    let a = put(&mut p, t[0], solid(tr("Mavi"), Color::rgb(0.10, 0.25, 0.55), 8.0, 4.0));
+    let b = put(&mut p, t[0], solid(tr("Mor"), Color::rgb(0.40, 0.18, 0.55), 12.0, 4.0));
+    let _ = edit::add_transition(&mut p, a, b, TransitionKind::Dissolve, secs(1.0));
+    put(
+        &mut p,
+        t[2],
+        text(
+            tr("Geçişler: kütüphanedeki Geçişler sekmesinden iki klibin arasına sürükleyin"),
+            44.0,
+            Color::WHITE,
+            false,
+            8.0,
+            8.0,
+            Vec2::new(0.0, 0.0),
+            Some(AnimationKind::Fade),
+        ),
+    );
+    // 4) Efekt: vinyetli başlık
+    let mut fx = text(
+        tr("Efektler ve renk"),
+        120.0,
+        Color::WHITE,
+        true,
+        16.0,
+        4.0,
+        Vec2::new(0.0, -40.0),
+        Some(AnimationKind::Pop),
+    );
+    fx.effects.push(Effect::new(EffectKind::Glitch));
+    put(&mut p, t[3], fx);
+    put(&mut p, t[0], solid(tr("Koyu zemin"), bg, 16.0, 8.0));
+    // 5) Alt bant ve dışa aktarma
+    put(
+        &mut p,
+        t[1],
+        rect(tr("Alt bant"), 1100.0, 120.0, accent, 20.0, 4.0, Vec2::new(-330.0, 380.0)),
+    );
+    put(
+        &mut p,
+        t[2],
+        text(
+            tr("Bitince sağ üstteki Dışa aktar düğmesine basın"),
+            46.0,
+            Color::WHITE,
+            true,
+            20.0,
+            4.0,
+            Vec2::new(-330.0, 380.0),
+            Some(AnimationKind::SlideUp),
+        ),
+    );
+    for (at, name, note) in [
+        (
+            0.0,
+            "Başlık ve animasyonlar",
+            "Metin klibini seçin; Özellikler → Animasyon sekmesinden giriş / çıkış animasyonlarını değiştirin.",
+        ),
+        (
+            4.0,
+            "Keyframe",
+            "Oynatma kafasını taşıyıp bir değeri değiştirin; elmas düğmesi keyframe ekler. Shift+K keyframe şeritlerini açar.",
+        ),
+        (
+            8.0,
+            "Geçişler",
+            "İki klibin birleştiği yere Geçişler sekmesinden bir geçiş bırakın; kenarından sürükleyerek uzatın.",
+        ),
+        (
+            16.0,
+            "Efektler",
+            "Kütüphanedeki Efektler sekmesinden bir efekti klibin üstüne bırakın; Renk çalışma alanında renk düzeltin.",
+        ),
+        (
+            20.0,
+            "Dışa aktarma",
+            "Dışa aktar penceresinde bir ön ayar seçin ya da işi kuyruğa ekleyin.",
+        ),
+    ] {
+        let id = edit::add_marker(&mut p, secs(at), tr(name));
+        if let Some(m) = p.sequence.markers.iter_mut().find(|m| m.id == id) {
+            m.note = tr(note).to_string();
+        }
+    }
+    p
+}
+
 pub fn apply_accent(p: &mut Project, clips: &[ClipId], color: Color) {
     for id in clips {
         if let Some(c) = p.sequence.clip_mut(*id) {

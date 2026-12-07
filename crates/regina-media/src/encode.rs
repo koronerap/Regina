@@ -187,6 +187,8 @@ pub struct ExportSettings {
     pub video_bitrate: Option<u64>,
     pub audio_bitrate: u64,
     pub sample_rate: u32,
+    /// Ses kanalı sayısı: 1 (mono) ya da 2 (stereo). `push_audio` bu kadar kanallı iç içe veri bekler.
+    pub audio_channels: u16,
     pub speed: EncodeSpeed,
     /// Önce donanım kodlayıcılarını dene.
     pub hardware: bool,
@@ -213,6 +215,7 @@ impl ExportSettings {
             video_bitrate: None,
             audio_bitrate: 192_000,
             sample_rate: 48_000,
+            audio_channels: 2,
             speed: EncodeSpeed::Balanced,
             hardware: false,
             keyframe_interval: None,
@@ -246,6 +249,7 @@ struct AudioOut {
     format: ffmpeg::format::Sample,
     next_pts: i64,
     name: String,
+    channels: usize,
 }
 
 /// Video/ses kodlayıcı ve mux.
@@ -312,6 +316,7 @@ impl Exporter {
                 format,
                 next_pts: 0,
                 name,
+                channels: if settings.audio_channels == 1 { 1 } else { 2 },
             });
         }
         if video.is_none() && audio.is_none() {
@@ -433,11 +438,11 @@ impl Exporter {
         self.settings.color.ten_bit()
     }
 
-    /// f32 stereo iç içe ses örnekleri ekler.
+    /// f32 iç içe ses örnekleri ekler (`audio_channels` kanallı; varsayılan stereo).
     pub fn push_audio(&mut self, samples: &[f32]) -> Result<()> {
         let Some(a) = self.audio.as_mut() else { return Ok(()) };
         a.pending.extend_from_slice(samples);
-        let chunk = a.frame_size * 2;
+        let chunk = a.frame_size * a.channels;
         while a.pending.len() >= chunk {
             let block: Vec<f32> = a.pending.drain(..chunk).collect();
             Self::encode_audio_block(a, &block, self.settings.sample_rate)?;
@@ -447,10 +452,15 @@ impl Exporter {
     }
 
     fn encode_audio_block(a: &mut AudioOut, block: &[f32], rate: u32) -> Result<()> {
-        let n = block.len() / 2;
-        let mut frame = ffmpeg::frame::Audio::new(a.format, n, ffmpeg::ChannelLayout::STEREO);
+        let n = block.len() / a.channels;
+        let layout = if a.channels == 1 {
+            ffmpeg::ChannelLayout::MONO
+        } else {
+            ffmpeg::ChannelLayout::STEREO
+        };
+        let mut frame = ffmpeg::frame::Audio::new(a.format, n, layout);
         frame.set_rate(rate);
-        fill_audio_frame(&mut frame, a.format, block);
+        fill_audio_frame(&mut frame, a.format, block, a.channels);
         frame.set_pts(Some(a.next_pts));
         a.next_pts += n as i64;
         a.enc.send_frame(&frame)?;
@@ -492,7 +502,7 @@ impl Exporter {
         if let Some(a) = self.audio.as_mut() {
             if !a.pending.is_empty() {
                 // Son bloğu sessizlikle tamamla (sabit kare boyutlu kodlayıcılar için)
-                let chunk = a.frame_size * 2;
+                let chunk = a.frame_size * a.channels;
                 let mut block = std::mem::take(&mut a.pending);
                 if a.name != "pcm_s16le" && a.name != "flac" {
                     block.resize(chunk, 0.0);
@@ -782,7 +792,11 @@ fn open_audio_encoder(
         };
         let rate = if ac == AudioCodec::Opus { 48_000 } else { s.sample_rate };
         enc.set_rate(rate as i32);
-        enc.set_channel_layout(ffmpeg::ChannelLayout::STEREO);
+        enc.set_channel_layout(if s.audio_channels == 1 {
+            ffmpeg::ChannelLayout::MONO
+        } else {
+            ffmpeg::ChannelLayout::STEREO
+        });
         enc.set_format(format);
         enc.set_time_base(ffmpeg::Rational::new(1, rate as i32));
         if !matches!(ac, AudioCodec::Pcm16 | AudioCodec::Flac) {
@@ -802,15 +816,16 @@ fn open_audio_encoder(
     Err(MediaError::EncoderNotFound(last_err.unwrap_or_else(|| format!("{ac:?}"))))
 }
 
-/// f32 stereo iç içe örnekleri kodlayıcının istediği biçime yazar.
+/// f32 iç içe (`chans` kanallı) örnekleri kodlayıcının istediği biçime yazar.
 fn fill_audio_frame(
     frame: &mut ffmpeg::frame::Audio,
     format: ffmpeg::format::Sample,
     block: &[f32],
+    chans: usize,
 ) {
     use ffmpeg::format::Sample;
     use ffmpeg::format::sample::Type;
-    let n = block.len() / 2;
+    let n = block.len() / chans;
     let to_i16 = |v: f32| (v.clamp(-1.0, 1.0) * 32767.0) as i16;
     let to_i32 = |v: f32| (v.clamp(-1.0, 1.0) as f64 * 2_147_483_647.0) as i32;
     match format {
@@ -821,10 +836,10 @@ fn fill_audio_frame(
             }
         }
         Sample::F32(Type::Planar) => {
-            for ch in 0..2 {
+            for ch in 0..chans {
                 let d = frame.data_mut(ch);
                 for i in 0..n {
-                    d[i * 4..i * 4 + 4].copy_from_slice(&block[i * 2 + ch].to_le_bytes());
+                    d[i * 4..i * 4 + 4].copy_from_slice(&block[i * chans + ch].to_le_bytes());
                 }
             }
         }
@@ -835,10 +850,11 @@ fn fill_audio_frame(
             }
         }
         Sample::I16(Type::Planar) => {
-            for ch in 0..2 {
+            for ch in 0..chans {
                 let d = frame.data_mut(ch);
                 for i in 0..n {
-                    d[i * 2..i * 2 + 2].copy_from_slice(&to_i16(block[i * 2 + ch]).to_le_bytes());
+                    d[i * 2..i * 2 + 2]
+                        .copy_from_slice(&to_i16(block[i * chans + ch]).to_le_bytes());
                 }
             }
         }
@@ -849,10 +865,11 @@ fn fill_audio_frame(
             }
         }
         Sample::I32(Type::Planar) => {
-            for ch in 0..2 {
+            for ch in 0..chans {
                 let d = frame.data_mut(ch);
                 for i in 0..n {
-                    d[i * 4..i * 4 + 4].copy_from_slice(&to_i32(block[i * 2 + ch]).to_le_bytes());
+                    d[i * 4..i * 4 + 4]
+                        .copy_from_slice(&to_i32(block[i * chans + ch]).to_le_bytes());
                 }
             }
         }

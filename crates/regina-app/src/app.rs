@@ -40,6 +40,14 @@ pub struct ReginaApp {
     pub(crate) frames: Arc<FrameServer>,
     pub(crate) playback: Playback,
     pub(crate) gpu: Option<(wgpu::Device, wgpu::Queue)>,
+    /// GPU adı ve arka ucu (Hakkında, Sorun bildir).
+    pub(crate) gpu_info: String,
+    /// Bağlamsal ipuçları açık mı (testlerde kapalı; görsel temeller değişmesin).
+    pub(crate) tips_enabled: bool,
+    /// İpuçlarının son değerlendirildiği (proje kuşağı, çalışma alanı).
+    pub(crate) tips_key: Option<(u64, u8)>,
+    /// Son ipucunun gösterildiği an.
+    pub(crate) tips_last: Option<std::time::Instant>,
     pub(crate) renderer: Option<regina_render::Renderer>,
     pub(crate) preview_tex: Option<(egui::TextureId, u64)>,
     pub(crate) preview_incomplete: bool,
@@ -164,6 +172,10 @@ pub struct ReginaApp {
     import_batches: HashMap<u64, (Time, Option<(TrackKind, usize)>)>,
     next_batch: u64,
     pub(crate) pending_imports: usize,
+    pub(crate) agent: crate::agent::AgentState,
+    /// Görsel düzenleyici: açık görsel belgeleri ve araç durumu (Faz 10).
+    pub(crate) img: crate::image_ws::ImageWorkspace,
+    pub(crate) wave: crate::wave_ws::WaveWorkspace,
     last_sent_generation: u64,
     last_autosave: Instant,
     last_autosave_generation: u64,
@@ -201,6 +213,14 @@ impl ReginaApp {
         let audio_enabled = !cfg!(test) && std::env::var_os("REGINA_NO_AUDIO").is_none();
         let playback = Playback::new(Arc::new(ed.project.clone()), store.clone(), audio_enabled);
         let gpu = cc.wgpu_render_state.as_ref().map(|rs| (rs.device.clone(), rs.queue.clone()));
+        let gpu_info = cc
+            .wgpu_render_state
+            .as_ref()
+            .map(|rs| {
+                let i = rs.adapter.get_info();
+                format!("{} ({:?})", i.name, i.backend)
+            })
+            .unwrap_or_else(|| "—".to_string());
         let (import_tx, import_rx) = unbounded();
         let mut dialogs = Dialogs { start_screen: prefs.show_start_screen, ..Dialogs::default() };
         // Kaydedilmemiş bir projenin otomatik kaydı var mı?
@@ -214,6 +234,10 @@ impl ReginaApp {
             frames,
             playback,
             gpu,
+            gpu_info,
+            tips_enabled: !cfg!(test),
+            tips_key: None,
+            tips_last: None,
             renderer: None,
             preview_tex: None,
             preview_incomplete: false,
@@ -311,6 +335,9 @@ impl ReginaApp {
             import_batches: HashMap::new(),
             next_batch: 1,
             pending_imports: 0,
+            agent: Default::default(),
+            img: Default::default(),
+            wave: Default::default(),
             last_sent_generation: 0,
             last_autosave: Instant::now(),
             last_autosave_generation: 0,
@@ -387,6 +414,10 @@ impl ReginaApp {
 
     pub(crate) fn toggle_play(&mut self) {
         self.preview_stats.reset();
+        if !self.playback.is_playing() {
+            // Ses düzenleyicisi çalıyorsa sustur (iki çıkış üst üste binmesin)
+            self.wave.player.stop();
+        }
         if self.playback.is_playing() {
             self.playback.pause();
             self.ed.playhead = self.ed.fps().snap_floor(self.playback.position());
@@ -1247,21 +1278,8 @@ impl ReginaApp {
                 }
             }
         };
-        if self.ed.path.is_none() || save_as {
-            if let Some(stem) = path.file_stem() {
-                self.ed.project.name = stem.to_string_lossy().to_string();
-            }
-        }
-        match project_file::save(&self.ed.project, &path) {
-            Ok(()) => {
-                self.remove_autosave();
-                self.ed.path = Some(path.clone());
-                self.ed.mark_saved();
-                self.last_saved = Some(Instant::now());
-                self.save_project_thumbnail(&path);
-                self.snapshot_version();
-                self.prefs.add_recent(&path);
-                self.prefs.save();
+        match self.save_project_to(Some(path)) {
+            Ok(_) => {
                 self.toasts.success(tr("Kaydedildi"));
                 true
             }
@@ -1270,6 +1288,33 @@ impl ReginaApp {
                 false
             }
         }
+    }
+
+    /// Projeyi diyalogsuz kaydeder: `path` verilmezse mevcut yola.
+    pub(crate) fn save_project_to(&mut self, path: Option<PathBuf>) -> Result<PathBuf, String> {
+        let renamed = path.is_some();
+        let mut path = match path.or_else(|| self.ed.path.clone()) {
+            Some(p) => p,
+            None => return Err("kayıt yolu yok: path verin".into()),
+        };
+        if path.extension().is_none_or(|e| e != project_file::EXTENSION) {
+            path.set_extension(project_file::EXTENSION);
+        }
+        if self.ed.path.is_none() || (renamed && self.ed.path.as_ref() != Some(&path)) {
+            if let Some(stem) = path.file_stem() {
+                self.ed.project.name = stem.to_string_lossy().to_string();
+            }
+        }
+        project_file::save(&self.ed.project, &path).map_err(|e| e.to_string())?;
+        self.remove_autosave();
+        self.ed.path = Some(path.clone());
+        self.ed.mark_saved();
+        self.last_saved = Some(Instant::now());
+        self.save_project_thumbnail(&path);
+        self.snapshot_version();
+        self.prefs.add_recent(&path);
+        self.prefs.save();
+        Ok(path)
     }
 
     fn autosave_target(&self) -> PathBuf {
@@ -1506,6 +1551,15 @@ impl ReginaApp {
             }
             return;
         }
+        if self.img.is_active() && !self.dialogs.start_screen {
+            self.image_shortcuts(ctx, &events);
+            return;
+        }
+        if self.wave.is_active() && !self.dialogs.start_screen {
+            self.wave_shortcuts(ctx, &events);
+            return;
+        }
+        self.img.space_pan = false;
         let text_focus = ctx.egui_wants_keyboard_input();
         for (key, mods) in events {
             if !text_focus && self.preview_hovered && !mods.command && !mods.alt {
@@ -1779,26 +1833,49 @@ impl eframe::App for ReginaApp {
         let ctx = ui.ctx().clone();
         crate::widgets::clear_truncated(&ctx);
         self.resolve_pending_fill();
+        self.contextual_tips();
         self.poll_imports();
         self.poll_analysis();
         self.poll_queue();
         self.poll_captions();
         self.poll_pack();
         self.poll_store_events();
+        self.poll_agent(&ctx);
         self.record_poll(&ctx);
         self.update_playback(&ctx);
         self.handle_shortcuts(&ctx);
         self.handle_os_drops(&ctx);
 
         // Pencere başlığı
-        let title = self.ed.title();
+        let title = match (self.img.tab(), self.wave.tab()) {
+            (Some(t), _) if !self.dialogs.start_screen => format!("{} — Regina", t.title()),
+            (None, Some(t)) if !self.dialogs.start_screen => format!("{} — Regina", t.title()),
+            _ => self.ed.title(),
+        };
         if title != self.last_title {
             ctx.send_viewport_cmd(egui::ViewportCommand::Title(title.clone()));
             self.last_title = title;
         }
         // Kapatma isteği
         if ctx.input(|i| i.viewport().close_requested()) && !self.allow_close {
-            if self.ed.is_dirty() {
+            if let Some(i) = self.img.first_dirty() {
+                // Önce kaydedilmemiş görseller; onaydan sonra kapatma yeniden istenir
+                ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+                self.img.active = Some(i);
+                self.dialogs.start_screen = false;
+                self.img.dialog = Some(crate::image_ws::dialogs::ImageDialog::ConfirmClose {
+                    index: i,
+                    quit: true,
+                });
+            } else if let Some(i) = self.wave.first_dirty() {
+                ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+                self.dialogs.start_screen = false;
+                self.activate_wave(Some(i));
+                self.wave.dialog = Some(crate::wave_ws::dialogs::WaveDialog::ConfirmClose {
+                    index: i,
+                    quit: true,
+                });
+            } else if self.ed.is_dirty() {
                 ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
                 self.dialogs.confirm = Some(PendingAction::Quit);
             } else {
@@ -1821,7 +1898,15 @@ impl eframe::App for ReginaApp {
                     .inner_margin(egui::Margin::symmetric(6, 0))
                     .stroke(egui::Stroke::new(1.0, theme::border_subtle())),
             )
-            .show(ui, |ui| self.menu_bar(ui));
+            .show(ui, |ui| {
+                if self.img.is_active() && !self.dialogs.start_screen {
+                    self.image_menu_bar(ui)
+                } else if self.wave.is_active() && !self.dialogs.start_screen {
+                    self.wave_menu_bar(ui)
+                } else {
+                    self.menu_bar(ui)
+                }
+            });
         if !self.preview_fullscreen && !self.dialogs.start_screen {
             egui::Panel::bottom("status")
                 .exact_size(theme::metrics().status_h)
@@ -1831,7 +1916,15 @@ impl eframe::App for ReginaApp {
                         .inner_margin(egui::Margin::symmetric(8, 0))
                         .stroke(egui::Stroke::new(1.0, theme::bg_3())),
                 )
-                .show(ui, |ui| self.status_bar_ui(ui));
+                .show(ui, |ui| {
+                    if self.img.is_active() {
+                        self.image_status_ui(ui)
+                    } else if self.wave.is_active() {
+                        self.wave_status_ui(ui)
+                    } else {
+                        self.status_bar_ui(ui)
+                    }
+                });
             // Kalıcı durumlar toast yerine bantta (Ö4): hiçbir denetimi örtmez
             if self.gpu.is_none() && !self.gpu_banner_closed {
                 egui::Panel::bottom("banner")
@@ -1856,6 +1949,21 @@ impl eframe::App for ReginaApp {
                     });
             }
         }
+        if !self.dialogs.start_screen
+            && !self.preview_fullscreen
+            && (!self.img.tabs.is_empty() || !self.wave.tabs.is_empty())
+        {
+            // Belge sekmeleri: yalnız görsel / ses belgesi açıkken (video arayüzü değişmesin)
+            egui::Panel::top("doc-tabs")
+                .exact_size(theme::metrics().toolbar_h)
+                .frame(
+                    egui::Frame::new()
+                        .fill(theme::bg_0())
+                        .inner_margin(egui::Margin::symmetric(6, 0))
+                        .stroke(egui::Stroke::new(1.0, theme::border_subtle())),
+                )
+                .show(ui, |ui| self.doc_tabs_ui(ui));
+        }
         if self.dialogs.start_screen {
             // Başlangıç ekranı tam pencere (Ö5): arkada editör görünmez
             egui::CentralPanel::default()
@@ -1865,6 +1973,14 @@ impl eframe::App for ReginaApp {
             egui::CentralPanel::default()
                 .frame(egui::Frame::new().fill(theme::bg_0()))
                 .show(ui, |ui| self.preview_ui(ui, frame));
+        } else if self.img.is_active() {
+            egui::CentralPanel::default()
+                .frame(egui::Frame::new().fill(theme::bg_0()))
+                .show(ui, |ui| self.image_workspace_ui(ui));
+        } else if self.wave.is_active() {
+            egui::CentralPanel::default()
+                .frame(egui::Frame::new().fill(theme::bg_0()))
+                .show(ui, |ui| self.wave_workspace_ui(ui));
         } else {
             egui::CentralPanel::default()
                 .frame(egui::Frame::new().fill(theme::bg_0()))
@@ -1872,6 +1988,12 @@ impl eframe::App for ReginaApp {
         }
 
         self.dialogs_ui(&ctx, frame);
+        self.image_dialogs_ui(&ctx);
+        self.image_batch_dialog_ui(&ctx);
+        self.poll_image_batch();
+        self.wave_dialogs_ui(&ctx);
+        self.poll_wave_batch();
+        self.agent_prompt_ui(&ctx);
         self.command_palette_ui(&ctx);
         self.tour_ui(&ctx);
         if let Some(e) = self.ed.last_error.take() {
@@ -1893,6 +2015,12 @@ impl eframe::App for ReginaApp {
         let busy = ctx.input(|i| i.pointer.any_down()) || ctx.egui_wants_keyboard_input();
         if !busy {
             self.ed.history.seal();
+            for t in &mut self.img.tabs {
+                t.history.seal();
+            }
+            for t in &mut self.wave.tabs {
+                t.history.seal();
+            }
         }
         if self.last_gc.elapsed() > Duration::from_secs(5) {
             self.last_gc = Instant::now();

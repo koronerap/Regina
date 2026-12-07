@@ -198,6 +198,48 @@ impl ReginaApp {
             self.open_project_dialog();
             self.dialogs.start_screen = false;
         }
+        // Görsel düzenleyici (Faz 10)
+        if ui
+            .add(
+                egui::Button::new(icons::label(icons::IMAGE_DOC, tr("Yeni görsel…")))
+                    .min_size(vec2(bw, 32.0)),
+            )
+            .clicked()
+        {
+            self.new_image_dialog();
+        }
+        if ui
+            .add(
+                egui::Button::new(icons::label(icons::IMAGE, tr("Görsel aç…")))
+                    .min_size(vec2(bw, 32.0)),
+            )
+            .clicked()
+        {
+            self.open_image_dialog();
+        }
+        // Ses düzenleyici (Faz 11)
+        let half = (bw - theme::SPACE_2) / 2.0;
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = theme::SPACE_2;
+            if ui
+                .add(
+                    egui::Button::new(icons::label(icons::AUDIO, tr("Yeni ses…")))
+                        .min_size(vec2(half, 32.0)),
+                )
+                .clicked()
+            {
+                self.new_wave_dialog();
+            }
+            if ui
+                .add(
+                    egui::Button::new(icons::label(icons::MUSIC, tr("Ses aç…")))
+                        .min_size(vec2(half, 32.0)),
+                )
+                .clicked()
+            {
+                self.open_wave_dialog();
+            }
+        });
         if ui
             .add(
                 egui::Button::new(RichText::new(icons::label(icons::RECORD, tr("Ekran kaydı"))))

@@ -872,6 +872,20 @@ impl ReginaApp {
             self.append_asset(aid);
             ui.close();
         }
+        if asset.kind == MediaKind::Audio && !asset.missing {
+            // Dinamik bağlantı: ses düzenleyicide aç; kaydedince klip yenilenir
+            if ui.button(icons::label(icons::AUDIO, tr("Seste düzenle"))).clicked() {
+                self.edit_asset_in_audio_editor(aid);
+                ui.close();
+            }
+        }
+        if asset.kind == MediaKind::Image && !asset.missing {
+            // Dinamik bağlantı v1: görsel düzenleyicide aç; kaydedince timeline yenilenir
+            if ui.button(icons::label(icons::IMAGE_DOC, tr("Görselde düzenle"))).clicked() {
+                self.edit_asset_in_image_editor(aid);
+                ui.close();
+            }
+        }
         let multi: Vec<AssetId> =
             if self.lib.selected.contains(&aid) { self.lib.selected.clone() } else { vec![aid] };
         if multi.len() >= 2 {

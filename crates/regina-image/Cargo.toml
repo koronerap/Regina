@@ -1,0 +1,24 @@
+[package]
+name = "regina-image"
+description = "Regina görsel belgesi: katmanlar (piksel, metin, dolgu, vektör, grup), seçim, komutlar, .rimage / ORA / PSD"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+regina-core.workspace = true
+regina-raster.workspace = true
+regina-doc.workspace = true
+regina-render.workspace = true
+regina-vector.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+uuid.workspace = true
+image.workspace = true
+roxmltree.workspace = true
+zip = { version = "2", default-features = false, features = ["deflate"] }
+psd = "0.3"
+
+[lints]
+workspace = true

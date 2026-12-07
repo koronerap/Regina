@@ -248,6 +248,19 @@ impl ReginaApp {
         }
     }
 
+    /// Örnek projeyi yeni (kaydedilmemiş) proje olarak açar (8.16).
+    pub(crate) fn open_sample_project(&mut self) {
+        let p = crate::templates::sample_project();
+        self.reset_session(crate::editor::Editor::new(p, None));
+        self.template_panel_hidden = true;
+        self.ed.selection.clear();
+        self.dialogs.start_screen = false;
+        if let Some(d) = self.dock.as_mut() {
+            crate::dock::focus_tab(d, crate::dock::Tab::Markers);
+        }
+        self.toasts.info(tr("Örnek proje açıldı: İşaretçiler panelindeki notları izleyin"));
+    }
+
     /// Yerleşik şablondan yeni (kaydedilmemiş) proje (Ö12).
     pub(crate) fn new_from_builtin(&mut self, b: &crate::templates::Builtin) {
         let p = b.project();

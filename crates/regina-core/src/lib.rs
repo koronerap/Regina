@@ -8,6 +8,7 @@
 
 pub mod anim;
 pub mod color;
+pub mod command;
 pub mod edit;
 pub mod history;
 pub mod id;

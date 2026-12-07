@@ -78,6 +78,21 @@ impl ReginaApp {
                 }
             }
         });
+        submenu(ui, icons::AUDIO, tr("Görsel ve ses belgeleri"), |ui| {
+            if Mi::new(tr("Yeni görsel…")).icon(icons::IMAGE_DOC).show(ui) {
+                self.new_image_dialog();
+            }
+            if Mi::new(tr("Görsel aç…")).icon(icons::IMAGE).show(ui) {
+                self.open_image_dialog();
+            }
+            ui.separator();
+            if Mi::new(tr("Yeni ses…")).icon(icons::AUDIO).show(ui) {
+                self.new_wave_dialog();
+            }
+            if Mi::new(tr("Ses aç…")).icon(icons::MUSIC).show(ui) {
+                self.open_wave_dialog();
+            }
+        });
         ui.separator();
         if Mi::new(tr("Kaydet")).icon(icons::SAVE_FILE).shortcut(self.key(Cmd::Save)).show(ui) {
             self.save_project(false);
@@ -591,7 +606,7 @@ impl ReginaApp {
         }
     }
 
-    fn help_menu(&mut self, ui: &mut Ui) {
+    pub(crate) fn help_menu(&mut self, ui: &mut Ui) {
         if Mi::new(tr("Komut paleti"))
             .icon(icons::COMMAND)
             .shortcut(self.key(Cmd::CommandPalette))
@@ -608,7 +623,26 @@ impl ReginaApp {
         if Mi::new(tr("İlk adımlar turunu başlat")).icon(icons::LEARN).show(ui) {
             self.start_tour();
         }
+        if Mi::new(tr("Örnek projeyi aç")).show(ui) {
+            self.open_sample_project();
+        }
+        if Mi::new(tr("Kullanım kılavuzu")).show(ui) {
+            self.open_user_guide();
+        }
+        if Mi::new(tr("İpuçlarını yeniden göster"))
+            .tip(tr("Daha önce kapatılan bağlamsal ipuçları yeniden gösterilir"))
+            .show(ui)
+        {
+            self.prefs.seen_tips.clear();
+            self.prefs.save();
+        }
         ui.separator();
+        if Mi::new(tr("Sorun bildir…"))
+            .tip(tr("Sistem bilgisini panoya kopyalar, günlük klasörünü ve hata bildirim sayfasını açar"))
+            .show(ui)
+        {
+            self.report_issue(ui.ctx());
+        }
         if Mi::new(tr("Hakkında")).icon(icons::INFO).show(ui) {
             self.dialogs.about = true;
         }

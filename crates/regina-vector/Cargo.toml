@@ -1,0 +1,21 @@
+[package]
+name = "regina-vector"
+description = "Regina vektör katmanı: Bezier yollar, şekiller, görünüm, boole işlemleri, vello_cpu çizimi, SVG / PDF"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+uuid.workspace = true
+kurbo = "0.13"
+vello_cpu = { version = "0.4", default-features = false, features = ["std", "u8_pipeline", "multithreading"] }
+linesweeper = "0.5"
+usvg = { version = "0.50", default-features = false, features = ["text", "system-fonts", "memmap-fonts"] }
+pdf-writer = "0.15"
+miniz_oxide = "0.8"
+
+[lints]
+workspace = true

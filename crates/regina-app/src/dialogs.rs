@@ -310,7 +310,7 @@ impl ReginaApp {
         let mut open = true;
         let mut enqueue = false;
         let mut start = false;
-        crate::widgets::dialog_window(tr("Dışa Aktar"), ctx)
+        crate::widgets::dialog_window(tr("Dışa aktar"), ctx)
             .resizable(false)
             .fixed_size([720.0, 560.0])
             .open(&mut open)
@@ -392,7 +392,8 @@ impl ReginaApp {
             }
             self.show_jobs();
             if n > 1 {
-                self.toasts.info(crate::i18n::trf("{} bölüm render kuyruğuna eklendi", &[&n]));
+                self.toasts
+                    .info(crate::i18n::trf("{} bölüm dışa aktarma kuyruğuna eklendi", &[&n]));
             }
             return;
         }
@@ -555,11 +556,11 @@ impl ReginaApp {
                 ui.add_space(theme::SPACE_3);
                 row(ui, tr("Çözünürlük"), |ui| {
                     ui.num(
-                        egui::DragValue::new(&mut d.settings.width).range(16..=8192).suffix(" px"),
+                        crate::widgets::dv(&mut d.settings.width).range(16..=8192).suffix(" px"),
                     );
                     ui.label("×");
                     ui.num(
-                        egui::DragValue::new(&mut d.settings.height).range(16..=8192).suffix(" px"),
+                        crate::widgets::dv(&mut d.settings.height).range(16..=8192).suffix(" px"),
                     );
                 });
                 row(ui, tr("Kare hızı"), |ui| {
@@ -967,14 +968,23 @@ impl ReginaApp {
         let mut choice = None;
         egui::Modal::new(egui::Id::unique("confirm-unsaved")).show(ctx, |ui| {
             ui.set_width(360.0);
-            ui.heading(tr("Kaydedilmemiş değişiklikler var"));
-            ui.label(tr("Değişiklikleri kaydetmek istiyor musunuz?"));
-            ui.add_space(10.0);
-            ui.horizontal(|ui| {
-                if ui.button(RichText::new(tr("Kaydet")).strong()).clicked() {
+            ui.label(
+                RichText::new(tr("Kaydedilmemiş değişiklikler var"))
+                    .size(theme::SIZE_HEADING)
+                    .family(theme::semibold()),
+            );
+            ui.label(
+                RichText::new(tr("Kaydetmezseniz son kayıttan sonraki değişiklikler kaybolur."))
+                    .color(theme::text_dim()),
+            );
+            crate::widgets::dialog_footer(ui, |ui| {
+                if crate::widgets::primary_button(ui, tr("Kaydet")).clicked() {
                     choice = Some(0);
                 }
-                if ui.button(tr("Kaydetme")).clicked() {
+                if ui
+                    .button(RichText::new(tr("Değişiklikleri at")).color(theme::danger()))
+                    .clicked()
+                {
                     choice = Some(1);
                 }
                 if ui.button(tr("İptal")).clicked() {

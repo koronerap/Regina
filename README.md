@@ -5,8 +5,8 @@
 <h1 align="center">Regina</h1>
 
 <p align="center">
-  <b>A fast, native video editor written in Rust.</b><br>
-  Starts as simple as CapCut, grows into professional editing, color and audio.
+  <b>A fast, native video, image and audio editor written in Rust.</b><br>
+  Starts as simple as CapCut, grows into professional editing, color, images and audio.
 </p>
 
 <p align="center">
@@ -40,10 +40,14 @@
 | **Color** | Dedicated Color workspace: lift / gamma / gain wheels, curves, HSL secondary, LUTs, log / HDR sources, HDR10 / HLG export; waveform, RGB parade, vectorscope, histogram |
 | **Audio** | Mixer with buses, EQ / compressor / limiter / reverb / de-esser, CLAP plug-ins, LUFS metering and normalization, spectral noise reduction, beat detection |
 | **Smart tools** | Automatic captions (whisper.cpp), scene detection, silence removal, auto reframe, motion and planar tracking, stabilization |
+| **Images** | Layered raster editor in the same window: pixel, text, fill, group and non-destructive adjustment layers, layer styles (shadows, glows, overlays, bevel, stroke), 27 blend modes, masks and clipping; selections (marquee, lasso, magic wand, quick select, refine edge, quick mask); brush / eraser with stroke smoothing, bucket, gradient; retouching (spot healing, healing brush, clone stamp, dodge / burn, blur / sharpen, content-aware fill); free transform, perspective, warp and liquify; adjustments, filters and `.cube` LUTs; rulers, guides, snapping and pixel grid; recordable actions and batch processing; ICC color management (sRGB working space); `.rimage`, OpenRaster, PSD (read and write) and SVG |
+| **Vector** | Vector layers inside the same image document (Pixel / Vector / Export personas): pen, curvature pen, pencil with curve fitting, rectangle / ellipse / polygon / star / line, node editing, boolean union / subtract / intersect / exclude, align and distribute, smart guides and snapping, multiple fills and strokes (gradients, dashes, arrowheads), SVG import, SVG / PDF export, export slices at @1x / @2x |
+| **Audio editor** | Sample-accurate waveform editor in the same window for long recordings (smooth zoom on hour-long files): cut / copy / paste, curved fades, gain, normalize, loudness matching (LUFS with a true-peak ceiling), spectrogram with spectral box editing, noise / hum / click / clipping repair, time stretch and pitch shift, a non-destructive effect rack with live preview, recording with punch-in, markers and regions, batch processing, "Edit in audio editor" for timeline clips; `.raudio`, WAV, FLAC, MP3, AAC and Opus |
 | **Capture** | Screen recording with webcam overlay, cursor highlight and click effects |
 | **Export** | H.264 / H.265 / VP9 / AV1 / ProRes / GIF, MP3 / WAV / AAC / FLAC / Opus, hardware encoding, smart render, background export queue, per-marker chapters |
 | **Interchange** | OpenTimelineIO, FCP 7 XML and EDL import / export; SRT / VTT / ASS subtitles |
 | **Extensible** | WGSL effect plug-ins and a Rhai scripting console |
+| **AI agents** | Built-in MCP server: Claude and other agents can read the timeline, an image's layers and vector shapes or an audio file's loudness, apply edits as undoable steps, render frames, images, waveforms and spectrograms and export, live in the open app with your permission or headless on files |
 
 <table>
   <tr>
@@ -68,6 +72,25 @@ Get the latest build from the [Releases](https://github.com/koronerap/Regina/rel
 
 Linux and macOS builds are produced by CI and are less tested than the Windows build.
 An Android port is being prepared; see [docs/android.md](docs/android.md).
+
+## AI agents (MCP)
+
+Regina includes an [MCP](https://modelcontextprotocol.io) server, `regina-cli mcp`. With the
+app open, an agent edits the project you are looking at: every change is a single undoable step,
+the **Agent activity** panel shows each call, and **Settings → AI agents** sets the access level
+(off, read-only, ask before editing, or full). With the app closed, the agent works on
+`.regina` files directly. In Claude Code:
+
+```
+/plugin marketplace add koronerap/Regina
+/plugin install regina@regina
+```
+
+See [integrations/README.md](integrations/README.md) for other clients and the tool list.
+`regina-cli` also works on its own: `info`, `render`, `export`, `convert`, `run` (Rhai),
+`apply` (JSON edit commands), `image-apply` (JSON image commands), `image-batch` (an action or
+command list on a folder of images), `audio-info`,
+`audio-apply` and `audio-batch` (JSON audio commands on one file or a folder).
 
 ## Building from source
 
@@ -107,6 +130,12 @@ cargo test --workspace
 | `regina-render` | wgpu compositor, effect / color / transition shaders, masks, WGSL plug-ins, text and shapes |
 | `regina-audio` | Mixing, buses, DSP effects, LUFS metering, CLAP hosting, cpal output |
 | `regina-engine` | Playback, frame cache, export, recording, scopes, motion analysis, render cache, scripting |
+| `regina-doc` | Document framework shared by the editors: undo history, `.regina` / `.rimage` / `.raudio` packages |
+| `regina-image` | Image document model: layers, commands, actions and batch processing, `.rimage` / OpenRaster / PSD files |
+| `regina-wave` | Audio document model: chunked samples with peak summaries, edit commands, loudness and spectrum analysis, `.raudio` / WAV and FFmpeg formats, batch processing |
+| `regina-raster` | Pixel engine: sparse tiled images, selections, 27 blend modes, brushes, fills, transforms, liquify, retouching, layer effects, adjustments, filters, ICC color management |
+| `regina-agent` | Agent kit: tool catalog and JSON schemas, MCP server, headless session, live app bridge |
+| `regina-cli` | Command-line tool and MCP server |
 | `regina-app` | The egui user interface |
 
 ## Contributing

@@ -2,6 +2,7 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod agent;
 mod analysis;
 mod app;
 mod app_icon;
@@ -17,6 +18,7 @@ mod i18n;
 mod i18n_en;
 mod i18n_en2;
 mod icons;
+mod image_ws;
 mod interchange_ui;
 mod kb_map;
 mod keymap;
@@ -38,6 +40,7 @@ mod templates;
 mod theme;
 #[cfg(test)]
 mod ui_tests;
+mod wave_ws;
 mod welcome;
 mod widgets;
 

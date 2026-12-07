@@ -24,10 +24,11 @@ pub enum SettingsCat {
     Captions,
     Performance,
     Storage,
+    Agents,
 }
 
 impl SettingsCat {
-    pub const ALL: [SettingsCat; 7] = [
+    pub const ALL: [SettingsCat; 8] = [
         SettingsCat::General,
         SettingsCat::Appearance,
         SettingsCat::Playback,
@@ -35,6 +36,7 @@ impl SettingsCat {
         SettingsCat::Captions,
         SettingsCat::Performance,
         SettingsCat::Storage,
+        SettingsCat::Agents,
     ];
 
     pub fn label(self) -> &'static str {
@@ -46,6 +48,7 @@ impl SettingsCat {
             SettingsCat::Captions => tr("Altyazı (whisper.cpp)"),
             SettingsCat::Performance => tr("Performans ve GPU"),
             SettingsCat::Storage => tr("Önbellek ve dosyalar"),
+            SettingsCat::Agents => tr("Yapay zeka ajanları"),
         }
     }
 
@@ -58,6 +61,7 @@ impl SettingsCat {
             SettingsCat::Captions => icons::CAPTIONS,
             SettingsCat::Performance => icons::SPEED,
             SettingsCat::Storage => icons::FOLDER,
+            SettingsCat::Agents => icons::AGENT,
         }
     }
 }
@@ -250,7 +254,7 @@ impl ReginaApp {
                     tr("Otomatik kayıt (sn)"),
                     tr("Kurtarma kopyası bu aralıkla yazılır; 0 kapatır."),
                     |ui| {
-                        ui.num(egui::DragValue::new(&mut self.prefs.autosave_secs).range(0..=3600));
+                        ui.num(crate::widgets::dv(&mut self.prefs.autosave_secs).range(0..=3600));
                     },
                 );
                 switch(
@@ -323,6 +327,17 @@ impl ReginaApp {
                 if switch(
                     ui,
                     q,
+                    tr("Yüksek kontrast"),
+                    tr(
+                        "Kenarlıklar ve soluk metinler belirginleşir; düşük görme ve parlak ortamlar için.",
+                    ),
+                    &mut self.prefs.high_contrast,
+                ) {
+                    self.theme_dirty = true;
+                }
+                if switch(
+                    ui,
+                    q,
                     tr("Hareketi azalt"),
                     tr("Geçiş ve açılma animasyonlarını kapatır."),
                     &mut self.prefs.reduce_motion,
@@ -356,7 +371,7 @@ impl ReginaApp {
                 switch(
                     ui,
                     q,
-                    tr("Scrub sırasında ses"),
+                    tr("Sürüklerken ses"),
                     tr("Oynatma kafasını sürüklerken sesi kısa parçalar halinde çalar."),
                     &mut self.prefs.scrub_audio,
                 );
@@ -399,7 +414,7 @@ impl ReginaApp {
                     tr("Timeline'a eklenen fotoğrafların varsayılan süresi."),
                     |ui| {
                         ui.num(
-                            egui::DragValue::new(&mut self.prefs.default_image_secs)
+                            crate::widgets::dv(&mut self.prefs.default_image_secs)
                                 .range(0.5..=60.0)
                                 .speed(0.1),
                         );
@@ -577,6 +592,21 @@ impl ReginaApp {
                     },
                 );
             }
+            SettingsCat::Agents => {
+                let help = self.prefs.agent_access.help();
+                setting(ui, q, tr("Ajan erişimi"), help, |ui| self.agent_access_combo(ui));
+                let status = self.agent_status_text();
+                setting(ui, q, tr("Bağlantı"), &status, |ui| {
+                    if ui.button(icons::label(icons::AGENT, tr("Ajan etkinliği"))).clicked() {
+                        self.dialogs.preferences = false;
+                        self.open_agent_panel();
+                    }
+                });
+                if q.is_empty() {
+                    ui.add_space(theme::SPACE_3);
+                    self.agent_connect_ui(ui);
+                }
+            }
         }
     }
 
@@ -597,6 +627,7 @@ impl ReginaApp {
                 p.panel_padding = d.panel_padding;
                 p.ui_scale = d.ui_scale;
                 p.reduce_motion = d.reduce_motion;
+                p.high_contrast = d.high_contrast;
                 theme::set_panel_padding(d.panel_padding);
                 self.theme_dirty = true;
             }
@@ -625,6 +656,10 @@ impl ReginaApp {
                 self.frames.clear();
             }
             SettingsCat::Storage => {}
+            SettingsCat::Agents => {
+                p.agent_access = d.agent_access;
+                self.agent.allowed.clear();
+            }
         }
         self.toasts.info(tr("Ayarlar varsayılanlara döndü"));
     }

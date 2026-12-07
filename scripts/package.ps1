@@ -23,7 +23,7 @@ $target = $meta.target_directory
 
 if (-not $SkipBuild) {
     Write-Host '==> Release derlemesi'
-    cargo build --release -p regina-app
+    cargo build --release -p regina-app -p regina-cli
     if ($LASTEXITCODE -ne 0) { throw 'derleme başarısız' }
 }
 
@@ -33,6 +33,9 @@ if (Test-Path $out) { Remove-Item -Recurse -Force $out }
 New-Item -ItemType Directory -Force -Path $out | Out-Null
 
 Copy-Item (Join-Path $target 'release\regina.exe') $out
+# Komut satırı ve MCP sunucusu (yapay zeka ajanları)
+Copy-Item (Join-Path $target 'release\regina-cli.exe') $out
+Copy-Item -Recurse integrations (Join-Path $out 'integrations')
 $ffbin = Join-Path $env:LOCALAPPDATA 'regina-dev\ffmpeg\bin'
 Get-ChildItem $ffbin -Filter *.dll | Copy-Item -Destination $out
 Copy-Item (Join-Path $env:LOCALAPPDATA 'regina-dev\ffmpeg\LICENSE.txt') (Join-Path $out 'FFMPEG-LICENSE.txt') -ErrorAction SilentlyContinue

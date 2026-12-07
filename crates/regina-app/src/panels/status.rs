@@ -73,6 +73,7 @@ impl ReginaApp {
         }
         self.theme_dirty = false;
         self.last_system_theme = sys;
+        crate::theme::set_high_contrast(self.prefs.high_contrast);
         crate::theme::configure(
             ctx,
             self.prefs.theme,
@@ -203,6 +204,29 @@ impl ReginaApp {
                 ui.label(RichText::new(icons::label(icons::CHECK, tr("Hazır"))).small().color(dim));
             }
             ui.separator();
+            // Ajan köprüsü: açıkken görünür; etkinlik ya da onay bekleyen istek varsa vurgulu
+            if self.agent.server.is_some() {
+                let busy = self.agent.pending.is_some()
+                    || self.agent.last_activity.is_some_and(|t| t.elapsed().as_secs() < 5);
+                let col = if self.agent.pending.is_some() {
+                    theme::warning()
+                } else if busy {
+                    theme::accent()
+                } else {
+                    dim
+                };
+                if ui
+                    .link(RichText::new(icons::label(icons::AGENT, tr("Ajan"))).small().color(col))
+                    .on_hover_text(self.agent_status_text())
+                    .clicked()
+                {
+                    self.open_agent_panel();
+                }
+                if busy {
+                    ui.ctx().request_repaint_after(Duration::from_secs(1));
+                }
+                ui.separator();
+            }
             // Önizleme kare hızı
             let fps_target = self.ed.fps().as_f64();
             if self.playback.is_playing() {

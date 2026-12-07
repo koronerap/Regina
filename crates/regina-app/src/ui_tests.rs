@@ -2397,3 +2397,1390 @@ fn readme_screenshots_when_requested() {
     save(&mut h, "templates.png");
     crate::i18n::set_language(crate::i18n::Language::Turkish);
 }
+
+/// Ö40: tur klavyeyle gezilir (→ ileri, ← geri, Esc atla) ve balon hedef panelin dışında durur.
+#[test]
+fn tour_keyboard_navigation_and_callout_outside_target() {
+    let mut h = harness();
+    h.state_mut().start_tour();
+    h.run_steps(3);
+    assert_eq!(h.state().tour_step, Some(0));
+    h.key_press(egui::Key::ArrowRight);
+    h.run_steps(2);
+    assert_eq!(h.state().tour_step, Some(1));
+    h.key_press(egui::Key::ArrowLeft);
+    h.run_steps(2);
+    assert_eq!(h.state().tour_step, Some(0));
+    // Kütüphane adımında balon kütüphane panelinin dışında
+    let lib = h.state().panel_rects.get(&crate::dock::Tab::Library).copied().expect("kütüphane");
+    let p = label_center(&h, "İleri").expect("İleri düğmesi");
+    assert!(!lib.contains(p), "balon hedefin dışında olmalı: {p:?} / {lib:?}");
+    h.key_press(egui::Key::Escape);
+    h.run_steps(2);
+    assert_eq!(h.state().tour_step, None);
+}
+
+/// 8.16: bağlamsal ipucu koşul sağlanınca bir kez gösterilir; "İpuçlarını yeniden göster" sıfırlar.
+#[test]
+fn contextual_tips_show_once() {
+    let mut h = harness();
+    h.state_mut().tips_enabled = true;
+    h.state_mut().prefs.seen_tips =
+        vec!["first_clip".into(), "first_keyframe".into(), "template".into()];
+    h.state_mut().set_workspace(crate::dock::Workspace::Color);
+    h.run_steps(2);
+    assert!(h.state().prefs.seen_tips.iter().any(|t| t == "color_workspace"));
+    let n = h.state().toasts.history().len();
+    h.state_mut().tips_key = None;
+    h.run_steps(2);
+    assert_eq!(h.state().toasts.history().len(), n, "aynı ipucu ikinci kez gösterilmez");
+}
+
+/// Geliştirici aracı: `REGINA_UI_GALLERY_DIR` ayarlıysa açık tema ve yüksek kontrast taraması
+/// için başlıca ekranları yazar (8.17).
+#[test]
+fn light_theme_gallery_when_requested() {
+    let Some(dir) = std::env::var_os("REGINA_UI_GALLERY_DIR") else { return };
+    let _render = render_lock();
+    let dir = std::path::PathBuf::from(dir);
+    std::fs::create_dir_all(&dir).expect("klasör");
+    for (suffix, hc) in [("acik", false), ("acik-yk", true)] {
+        let mut h = sized_harness([1600.0, 1000.0]);
+        {
+            let app = h.state_mut();
+            app.gpu_banner_closed = true;
+            app.prefs.theme = crate::theme::ThemeChoice::Light;
+            app.prefs.high_contrast = hc;
+            app.theme_dirty = true;
+            let id = app.ed.project.sequence.video_tracks[0].clips[0].id;
+            app.ed.select_only(id);
+            app.ed.touch();
+        }
+        let save = |h: &mut Harness<'static, ReginaApp>, name: &str| {
+            h.run_steps(4);
+            let img = h.render().expect("başsız çizim");
+            img.save(dir.join(format!("20-{suffix}-{name}.png"))).expect("png");
+        };
+        save(&mut h, "ana");
+        h.state_mut().open_export_for_test();
+        save(&mut h, "disa-aktar");
+        h.state_mut().dialogs.export = None;
+        h.state_mut().dialogs.start_screen = true;
+        save(&mut h, "baslangic");
+        h.state_mut().dialogs.start_screen = false;
+        h.state_mut().set_workspace(crate::dock::Workspace::Audio);
+        save(&mut h, "ses");
+    }
+    crate::theme::set_high_contrast(false);
+}
+
+/// Ö42: Türkçede ondalık virgül; alanlar virgülü de noktayı da kabul eder; sayı alanı arayüzde
+/// virgülle görünür.
+#[test]
+fn numbers_use_decimal_comma_in_turkish() {
+    use crate::i18n::{Language, set_language};
+    set_language(Language::Turkish);
+    assert_eq!(crate::widgets::format_number(12.5, 1..=1), "12,5");
+    assert_eq!(crate::expr::eval("1,5", 0.0), Some(1.5));
+    assert_eq!(crate::expr::eval("1.5", 0.0), Some(1.5));
+    set_language(Language::English);
+    assert_eq!(crate::widgets::format_number(12.5, 1..=1), "12.5");
+    set_language(Language::Turkish);
+    // Özellikler'de ölçek alanı "100,0 %"
+    let mut h = harness();
+    {
+        let app = h.state_mut();
+        let id = app.ed.project.sequence.video_tracks[0].clips[0].id;
+        app.ed.select_only(id);
+        app.ed.touch();
+    }
+    h.run_steps(3);
+    use egui_kittest::kittest::NodeT;
+    let has_comma = h.root().children_recursive().any(|n| {
+        n.accesskit_node().value().is_some_and(|v| v.contains(",0"))
+            || n.accesskit_node().label().is_some_and(|v| v.contains(",0 %"))
+    });
+    assert!(has_comma, "sayı alanları virgülle yazılmalı");
+}
+
+/// 8.17: arayüz ölçeğinin %80–200 adımlarında ana ekranlar çakışmasız ve kesilmeden çizilir.
+/// Pencere boyutu ölçekle büyür (yüksek DPI ekranlarda olduğu gibi); mantıksal alan en az 1280×720.
+#[test]
+fn layout_ok_at_every_ui_scale() {
+    let mut all = Vec::new();
+    for (scale, size) in [
+        (0.8, [1280.0, 720.0]),
+        (1.25, [1920.0, 1080.0]),
+        (1.5, [1920.0, 1080.0]),
+        (2.0, [2560.0, 1440.0]),
+    ] {
+        let mut h = sized_harness(size);
+        h.state_mut().prefs.ui_scale = scale;
+        h.state_mut().theme_dirty = true;
+        h.run_steps(3);
+        for (name, step) in layout_screens().into_iter().take(12) {
+            step(h.state_mut());
+            h.run_steps(4);
+            let p = layout_problems(&h);
+            if !p.is_empty() {
+                all.push(format!("{name} · %{:.0}:\n  {}", scale * 100.0, p.join("\n  ")));
+            }
+        }
+    }
+    assert!(all.is_empty(), "yerleşim sorunları:\n{}", all.join("\n"));
+}
+
+#[test]
+fn agent_requests_respect_access_and_undo_as_one_step() {
+    use crate::agent::{AgentAccess, Approval};
+    use regina_agent::bridge::BridgeRequest;
+    use serde_json::json;
+    let mut h = harness();
+    let apply = json!({"commands": [
+        {"op": "add_marker", "at": 1.0, "name": "A"},
+        {"op": "add_marker", "at": 2.0, "name": "B"},
+    ]});
+    {
+        let app = h.state_mut();
+        app.open_agent_panel();
+        // Okuma her kipte serbest (kapalı hariç)
+        app.prefs.agent_access = AgentAccess::ReadOnly;
+        let (req, rx) = BridgeRequest::new("timeline_list", json!({}));
+        app.agent.queue.push_back(req);
+        let (req2, rx2) = BridgeRequest::new("video_apply", apply.clone());
+        app.agent.queue.push_back(req2);
+        app.process_agent_queue();
+        assert!(!rx.try_recv().expect("yanıt").is_error);
+        assert!(rx2.try_recv().expect("yanıt").is_error, "salt okunur düzenlemeyi reddeder");
+        assert!(app.ed.project.sequence.markers.is_empty());
+
+        // Sor kipi: onaya kadar bekler, reddedilirse hata döner
+        app.prefs.agent_access = AgentAccess::Ask;
+        let (req, rx) = BridgeRequest::new("video_apply", apply.clone());
+        app.agent.queue.push_back(req);
+        app.process_agent_queue();
+        assert!(app.agent.pending.is_some());
+        assert!(rx.try_recv().is_err(), "henüz yanıt yok");
+    }
+    h.run_steps(2);
+    check_a11y(&h);
+    {
+        let app = h.state_mut();
+        app.resolve_agent_pending(Approval::Deny);
+        assert!(rx_is_error(&app.agent.log));
+        let (req, rx) = BridgeRequest::new("video_apply", apply.clone());
+        app.agent.queue.push_back(req);
+        app.process_agent_queue();
+        app.resolve_agent_pending(Approval::Session);
+        let out = rx.try_recv().expect("yanıt");
+        assert!(!out.is_error, "{out:?}");
+        assert_eq!(app.ed.project.sequence.markers.len(), 2);
+        assert!(app.ed.history.undo_label().is_some_and(|l| l.starts_with("Ajan")));
+        // Bu oturumda izinli: ikinci istek sormadan çalışır
+        let (req, rx) = BridgeRequest::new("history_undo", json!({}));
+        app.agent.queue.push_back(req);
+        app.process_agent_queue();
+        assert!(app.agent.pending.is_none());
+        assert!(!rx.try_recv().expect("yanıt").is_error);
+        assert!(app.ed.project.sequence.markers.is_empty(), "tek geri alma adımı");
+    }
+    h.run_steps(2);
+}
+
+fn rx_is_error(log: &std::collections::VecDeque<crate::agent::AgentEvent>) -> bool {
+    log.front().is_some_and(|e| e.status == crate::agent::EventStatus::Denied)
+}
+
+// ---------------------------------------------------------------------------
+// Görsel düzenleyici (Faz 10)
+// ---------------------------------------------------------------------------
+
+/// Beyaz zeminli 200×120 görsel açık bir uygulama.
+fn image_harness() -> Harness<'static, ReginaApp> {
+    let mut h = harness();
+    h.state_mut().create_image("Test", 200, 120, Some([255, 255, 255, 255]));
+    h.run_steps(4);
+    h
+}
+
+/// Belge koordinatının ekran konumu.
+fn doc_pos(app: &ReginaApp, x: f32, y: f32) -> Pos2 {
+    let (o, z) = app.img.tab().and_then(|t| t.view.last_origin).expect("tuval çizilmedi");
+    o + egui::vec2(x, y) * z
+}
+
+fn pixel(app: &ReginaApp, x: i32, y: i32) -> [u8; 4] {
+    let t = app.img.tab().expect("sekme");
+    let id = t.doc.active.expect("etkin katman");
+    t.doc.layer(id).and_then(|l| l.pixels()).map(|p| p.get(x, y)).expect("piksel katmanı")
+}
+
+#[test]
+fn image_brush_stroke_paints_and_undoes() {
+    let mut h = image_harness();
+    {
+        let app = h.state_mut();
+        app.img.tool = crate::image_ws::Tool::Brush;
+        app.img.fg = [255, 0, 0, 255];
+        app.img.opts.brush.size = 10.0;
+        app.img.opts.brush.hardness = 1.0;
+    }
+    let (a, b) = (doc_pos(h.state(), 20.0, 60.0), doc_pos(h.state(), 180.0, 60.0));
+    drag(&mut h, a, b);
+    h.run_steps(2);
+    let p = pixel(h.state(), 100, 60);
+    assert!(p[0] > 200 && p[1] < 60, "fırça boyamadı: {p:?}");
+    assert_eq!(pixel(h.state(), 100, 10), [255, 255, 255, 255]);
+    let tab = h.state().img.tab().expect("sekme");
+    assert!(tab.is_dirty());
+    assert_eq!(tab.history.labels().count(), 1);
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Z);
+    h.run_steps(2);
+    assert_eq!(pixel(h.state(), 100, 60), [255, 255, 255, 255]);
+    h.key_press_modifiers(egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, egui::Key::Z);
+    h.run_steps(2);
+    assert!(pixel(h.state(), 100, 60)[1] < 60);
+}
+
+#[test]
+fn image_marquee_selects_and_fill_respects_selection() {
+    let mut h = image_harness();
+    h.state_mut().img.tool = crate::image_ws::Tool::Marquee;
+    let (a, b) = (doc_pos(h.state(), 10.0, 10.0), doc_pos(h.state(), 60.0, 50.0));
+    drag(&mut h, a, b);
+    let sel = h.state().img.tab().and_then(|t| t.doc.selection.clone()).expect("seçim yok");
+    let r = sel.content_bounds().expect("boş seçim");
+    assert!((r.x - 10).abs() <= 2 && (r.w - 50).abs() <= 3, "{r:?}");
+    // Ctrl+Backspace arka plan rengiyle doldurur; yalnız seçimin içi
+    h.state_mut().img.bg = [0, 0, 255, 255];
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Backspace);
+    h.run_steps(2);
+    assert_eq!(pixel(h.state(), 30, 30), [0, 0, 255, 255]);
+    assert_eq!(pixel(h.state(), 150, 100), [255, 255, 255, 255]);
+    // Ctrl+D seçimi kaldırır
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::D);
+    h.run_steps(2);
+    assert!(h.state().img.tab().is_some_and(|t| t.doc.selection.is_none()));
+}
+
+#[test]
+fn image_tool_keys_switch_tools_and_video_tab_returns() {
+    let mut h = image_harness();
+    h.key_press(egui::Key::M);
+    h.run_steps(1);
+    assert_eq!(h.state().img.tool, crate::image_ws::Tool::Marquee);
+    h.key_press(egui::Key::B);
+    h.run_steps(1);
+    assert_eq!(h.state().img.tool, crate::image_ws::Tool::Brush);
+    // Video kısayolları görsel kipte çalışmaz: S klibi bölmez
+    let before = h.state().ed.project.sequence.video_tracks[0].clips.len();
+    h.key_press(egui::Key::S);
+    h.run_steps(1);
+    assert_eq!(h.state().ed.project.sequence.video_tracks[0].clips.len(), before);
+    // Video projesine dönünce görsel sekmesi açık kalır
+    h.state_mut().img.active = None;
+    h.run_steps(2);
+    assert_eq!(h.state().img.tabs.len(), 1);
+    assert!(!h.state().img.is_active());
+}
+
+#[test]
+fn agent_edits_open_image_as_one_undo_step() {
+    use regina_agent::tools;
+    let mut h = image_harness();
+    {
+        let app = h.state_mut();
+        let mut s = crate::agent::AppSession { app };
+        let out = tools::call(
+            &mut s,
+            "image_apply",
+            &serde_json::json!({"commands": [
+                {"op": "new_layer", "name": "Ajan"},
+                {"op": "fill", "color": [0, 255, 0, 255]},
+                {"op": "add_text", "text": "Merhaba", "x": 10, "y": 10},
+            ]}),
+        )
+        .expect("araç");
+        assert!(!out.is_error, "{}", out.summary());
+        let list = tools::call(&mut s, "image_list", &serde_json::json!({})).expect("araç");
+        let regina_agent::Content::Text { text } = &list.content[0] else { panic!("metin yok") };
+        assert!(text.contains("\"active\": true"), "{text}");
+    }
+    h.run_steps(3);
+    let tab = h.state().img.tab().expect("sekme");
+    assert_eq!(tab.doc.layer_count(), 3);
+    let labels: Vec<&str> = tab.history.labels().collect();
+    assert_eq!(labels.len(), 1);
+    assert!(labels[0].starts_with("Ajan"), "{labels:?}");
+    // Canlı oturumda kaydedilmemiş görsel ajan tarafından kapatılamaz
+    let app = h.state_mut();
+    let mut s = crate::agent::AppSession { app };
+    let out =
+        tools::call(&mut s, "image_close", &serde_json::json!({"discard": true})).expect("araç");
+    assert!(out.is_error);
+}
+
+#[test]
+fn image_workspace_is_accessible() {
+    let mut h = image_harness();
+    {
+        let app = h.state_mut();
+        let _ = app.image_run(vec![
+            regina_image::command::ImageCommand::AddText {
+                text: "Başlık".into(),
+                x: 10.0,
+                y: 10.0,
+                font_size: Some(24.0),
+                color: None,
+                font_family: None,
+                bold: None,
+                name: None,
+            },
+            regina_image::command::ImageCommand::AddFill {
+                fill: regina_image::Fill::Solid { color: [10, 20, 30, 255] },
+                name: None,
+            },
+            regina_image::command::ImageCommand::NewGroup { name: None },
+            regina_image::command::ImageCommand::SelectRect {
+                x: 5,
+                y: 5,
+                w: 40,
+                h: 30,
+                mode: Default::default(),
+            },
+            regina_image::command::ImageCommand::AddMask {
+                layer: None,
+                from_selection: true,
+                hide: false,
+            },
+        ]);
+    }
+    h.run_steps(3);
+    check_a11y(&h);
+    // Her araç kendi seçenek çubuğunu gösterir
+    for t in crate::image_ws::Tool::ALL {
+        h.state_mut().img.tool = t;
+        h.run_steps(2);
+        check_a11y(&h);
+    }
+    // Diyaloglar
+    let dialogs: Vec<Box<dyn Fn(&mut ReginaApp)>> = vec![
+        Box::new(|a| a.new_image_dialog()),
+        Box::new(|a| {
+            a.img.dialog = Some(crate::image_ws::dialogs::ImageDialog::ImageSize {
+                w: 200,
+                h: 120,
+                keep: true,
+                orig: (200, 120),
+            })
+        }),
+        Box::new(|a| {
+            a.img.dialog = Some(crate::image_ws::dialogs::ImageDialog::CanvasSize {
+                w: 200,
+                h: 120,
+                anchor: Default::default(),
+            })
+        }),
+        Box::new(|a| {
+            a.img.dialog =
+                Some(crate::image_ws::dialogs::ImageDialog::ConfirmClose { index: 0, quit: false })
+        }),
+    ];
+    for open in &dialogs {
+        open(h.state_mut());
+        h.run_steps(3);
+        check_a11y(&h);
+        h.state_mut().img.dialog = None;
+        h.run_steps(1);
+    }
+    for adj in crate::image_ws::dialogs::adjustments() {
+        h.state_mut().open_adjustment(adj);
+        h.run_steps(3);
+        check_a11y(&h);
+        h.state_mut().img.dialog = None;
+        if let Some(t) = h.state_mut().img.tab_mut() {
+            t.preview = None;
+        }
+        h.run_steps(1);
+    }
+    for f in crate::image_ws::dialogs::filters() {
+        h.state_mut().open_filter(f);
+        h.run_steps(3);
+        check_a11y(&h);
+        h.state_mut().img.dialog = None;
+        if let Some(t) = h.state_mut().img.tab_mut() {
+            t.preview = None;
+        }
+        h.run_steps(1);
+    }
+}
+
+#[test]
+fn free_transform_math_matches_handles() {
+    use crate::image_ws::canvas::{FreeTransform, XformDrag};
+    let src = regina_raster::IRect::new(10, 20, 40, 30);
+    let mut x = FreeTransform::new(regina_image::LayerId::new(), src);
+    assert!(x.is_identity());
+    // Sağ-alt köşeyi (50, 50) → (90, 80): sol-üst yerinde kalır, ölçek 2×
+    x = x.dragged(XformDrag::Scale(1, 1), (50.0, 50.0), (90.0, 80.0), false);
+    assert!((x.scale.0 - 2.0).abs() < 1e-4 && (x.scale.1 - 2.0).abs() < 1e-4, "{:?}", x.scale);
+    let c = x.corners();
+    assert!((c[0].0 - 10.0).abs() < 1e-3 && (c[0].1 - 20.0).abs() < 1e-3, "{c:?}");
+    // Döndür 90°: matris kaynak köşelerini hedef köşelerine götürür
+    let start = (x.center.0 + 100.0, x.center.1);
+    x = x.dragged(XformDrag::Rotate, start, (x.center.0, x.center.1 + 100.0), false);
+    assert!((x.angle - std::f32::consts::FRAC_PI_2).abs() < 1e-4);
+    let m = x.matrix();
+    let map = |p: (f32, f32)| (m[0] * p.0 + m[2] * p.1 + m[4], m[1] * p.0 + m[3] * p.1 + m[5]);
+    let corners = x.corners();
+    for (i, s) in [(10.0, 20.0), (50.0, 20.0), (50.0, 50.0), (10.0, 50.0)].into_iter().enumerate() {
+        let d = map(s);
+        assert!(
+            (d.0 - corners[i].0).abs() < 1e-2 && (d.1 - corners[i].1).abs() < 1e-2,
+            "{i}: {d:?} ≠ {:?}",
+            corners[i]
+        );
+    }
+    // Tutamaç isabeti
+    assert_eq!(x.hit(x.center, 1.0), XformDrag::Move);
+    assert_eq!(x.hit(corners[2], 1.0), XformDrag::Scale(1, 1));
+    assert_eq!(x.hit((x.center.0 + 500.0, x.center.1), 1.0), XformDrag::Rotate);
+}
+
+#[test]
+fn free_transform_drag_moves_layer_and_enter_applies() {
+    let mut h = image_harness();
+    {
+        let app = h.state_mut();
+        let _ = app.image_run(vec![
+            regina_image::command::ImageCommand::NewLayer { name: Some("Kare".into()), fill: None },
+            regina_image::command::ImageCommand::SelectRect {
+                x: 20,
+                y: 20,
+                w: 30,
+                h: 30,
+                mode: Default::default(),
+            },
+            regina_image::command::ImageCommand::Fill {
+                color: [255, 0, 0, 255],
+                opacity: None,
+                layer: None,
+            },
+            regina_image::command::ImageCommand::SelectNone,
+        ]);
+    }
+    h.run_steps(2);
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::T);
+    h.run_steps(2);
+    assert!(h.state().img.tab().is_some_and(|t| t.xform.is_some()), "dönüştürme başlamadı");
+    let (a, b) = (doc_pos(h.state(), 35.0, 35.0), doc_pos(h.state(), 135.0, 75.0));
+    drag(&mut h, a, b);
+    h.run_steps(2);
+    assert!(h.state().img.tab().is_some_and(|t| t.preview.is_some()), "önizleme yok");
+    // Önizleme belgeyi değiştirmez
+    assert_eq!(pixel(h.state(), 35, 35), [255, 0, 0, 255]);
+    h.key_press(egui::Key::Enter);
+    h.run_steps(2);
+    let tab = h.state().img.tab().expect("sekme");
+    assert!(tab.xform.is_none());
+    assert_eq!(tab.history.labels().last(), Some("Serbest dönüştür"));
+    assert_eq!(pixel(h.state(), 35, 35)[3], 0, "eski yer boşalmalı");
+    let moved = pixel(h.state(), 135, 75);
+    assert!(moved[0] > 200 && moved[3] > 200, "kare taşınmadı: {moved:?}");
+    // Esc iptal eder
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::T);
+    h.run_steps(2);
+    h.key_press(egui::Key::Escape);
+    h.run_steps(2);
+    assert!(h.state().img.tab().is_some_and(|t| t.xform.is_none() && t.preview.is_none()));
+}
+
+// ---------------------------------------------------------------------------
+// Ses düzenleyici (Faz 11)
+// ---------------------------------------------------------------------------
+
+/// 2 saniyelik stereo sinüs (48 kHz) açık bir uygulama.
+fn wave_harness() -> Harness<'static, ReginaApp> {
+    let mut h = harness();
+    {
+        let app = h.state_mut();
+        let rate = 48_000u32;
+        let n = rate as usize * 2;
+        let mut data = Vec::with_capacity(n * 2);
+        for i in 0..n {
+            let v = (i as f32 * 440.0 * std::f32::consts::TAU / rate as f32).sin() * 0.5;
+            data.push(v);
+            data.push(v * 0.5);
+        }
+        let doc = regina_wave::WaveDoc::from_interleaved("Sinüs", rate, 2, &data);
+        let i = app.wave.open_doc(doc, None);
+        app.activate_wave(Some(i));
+    }
+    h.run_steps(4);
+    h
+}
+
+/// Karenin ekrandaki x konumu ve kulvarların dikey ortası.
+fn wave_pos(app: &ReginaApp, frame: usize) -> Pos2 {
+    let t = app.wave.tab().expect("ses sekmesi");
+    let r = t.view.last_rect.expect("görünüm çizilmedi");
+    pos2(t.view.x_of(frame as f64, r.left()), r.top() + r.height() * 0.3)
+}
+
+#[test]
+fn wave_drag_selects_and_delete_undoes() {
+    let mut h = wave_harness();
+    let n = h.state().wave.tab().map(|t| t.doc.frames()).unwrap_or(0);
+    assert_eq!(n, 96_000);
+    let (a, b) = (wave_pos(h.state(), n / 4), wave_pos(h.state(), n / 2));
+    drag(&mut h, a, b);
+    let sel = h.state().wave.tab().and_then(|t| t.sel).expect("seçim yok");
+    let tol = (n / 200) as i64;
+    assert!((sel.0 as i64 - (n / 4) as i64).abs() <= tol, "{sel:?}");
+    assert!((sel.1 as i64 - (n / 2) as i64).abs() <= tol, "{sel:?}");
+    h.key_press(egui::Key::Delete);
+    h.run_steps(2);
+    let t = h.state().wave.tab().expect("sekme");
+    assert_eq!(t.doc.frames(), n - (sel.1 - sel.0));
+    assert!(t.is_dirty());
+    assert_eq!(t.history.labels().collect::<Vec<_>>(), vec!["Sil"]);
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Z);
+    h.run_steps(2);
+    assert_eq!(h.state().wave.tab().map(|t| t.doc.frames()), Some(n));
+    // Video kısayolları ses kipinde çalışmaz: S klibi bölmez, spektral araca geçer
+    let before = h.state().ed.project.sequence.video_tracks[0].clips.len();
+    h.key_press(egui::Key::S);
+    h.run_steps(1);
+    assert_eq!(h.state().ed.project.sequence.video_tracks[0].clips.len(), before);
+    assert_eq!(h.state().wave.tool, crate::wave_ws::WaveTool::Spectral);
+}
+
+#[test]
+fn wave_markers_clipboard_and_playback_keys() {
+    let mut h = wave_harness();
+    // M: imleçte işaretçi; Ctrl+A ve Shift+M: bütün belgeden bölge
+    h.key_press(egui::Key::M);
+    h.run_steps(1);
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+    h.run_steps(1);
+    h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::M);
+    h.run_steps(2);
+    let t = h.state().wave.tab().expect("sekme");
+    assert_eq!(t.doc.markers.len(), 2);
+    assert_eq!(t.doc.markers.iter().filter(|m| m.is_region()).count(), 1);
+    // Kopyala + seçimsiz yapıştır: uzunluk iki katına çıkar
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::C);
+    h.run_steps(1);
+    h.key_press(egui::Key::Escape);
+    h.run_steps(1);
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::V);
+    h.run_steps(2);
+    let t = h.state().wave.tab().expect("sekme");
+    assert_eq!(t.doc.frames(), 192_000);
+    assert_eq!(t.sel, Some((0, 96_000)));
+    // Boşluk oynatır / durdurur (testte ses cihazı açılmaz)
+    h.key_press(egui::Key::Space);
+    h.run_steps(1);
+    assert!(h.state().wave.player.is_playing());
+    h.key_press(egui::Key::Space);
+    h.run_steps(1);
+    assert!(!h.state().wave.player.is_playing());
+    // Yakınlaştırma kısayolu görünümü değiştirir
+    let spp = h.state().wave.tab().map(|t| t.view.spp).unwrap_or(0.0);
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Equals);
+    h.run_steps(1);
+    let spp2 = h.state().wave.tab().map(|t| t.view.spp).unwrap_or(0.0);
+    assert!(spp2 < spp * 0.6, "{spp} → {spp2}");
+}
+
+#[test]
+fn wave_op_dialog_previews_and_applies() {
+    use crate::wave_ws::dialogs::{OpKind, WaveDialog};
+    use egui_kittest::kittest::Queryable;
+    let mut h = wave_harness();
+    let peak = |app: &ReginaApp| {
+        let t = app.wave.tab().expect("sekme");
+        regina_wave::ops::peak(&t.doc, 0, t.doc.frames(), &[0])
+    };
+    let p0 = peak(h.state());
+    h.state_mut().wave_open_op(OpKind::Gain);
+    h.run_steps(2);
+    // Önizle: belge değişmez, oynatıcı çalar
+    {
+        let app = h.state_mut();
+        let Some(WaveDialog::Op(o)) = &app.wave.dialog else { panic!("kutu yok") };
+        assert_eq!(o.kind, OpKind::Gain);
+    }
+    h.get_by_label(crate::i18n::tr("Önizle")).click();
+    h.run_steps(2);
+    assert!(h.state().wave.player.is_playing());
+    assert!((peak(h.state()) - p0).abs() < 1e-6);
+    // Uygula: +3 dB
+    h.get_by_label(crate::i18n::tr("Uygula")).click();
+    h.run_steps(2);
+    assert!(h.state().wave.dialog.is_none());
+    let p1 = peak(h.state());
+    assert!((regina_wave::ops::gain_to_db(p1 / p0) - 3.0).abs() < 0.05, "{p0} → {p1}");
+    let t = h.state().wave.tab().expect("sekme");
+    assert_eq!(t.history.labels().collect::<Vec<_>>(), vec!["Kazanç"]);
+    // Her işlem kutusu geçerli bir komut kurar (sessizlik ekleme konumu imleçten gelir)
+    for k in [
+        OpKind::FadeIn,
+        OpKind::FadeOut,
+        OpKind::Normalize,
+        OpKind::Loudness,
+        OpKind::Stretch,
+        OpKind::Resample,
+        OpKind::StripSilence,
+        OpKind::Denoise,
+        OpKind::Dehum,
+        OpKind::Declick,
+        OpKind::Declip,
+        OpKind::ReduceQuiet,
+        OpKind::Effect(AudioEffectKind::Compressor),
+    ] {
+        let o = crate::wave_ws::dialogs::OpDialog::new(k);
+        let body = serde_json::Value::Object(o.body());
+        let r: Result<regina_wave::command::WaveCommand, _> = serde_json::from_value(body.clone());
+        assert!(r.is_ok(), "{k:?}: {body} → {r:?}");
+    }
+}
+
+#[test]
+fn agent_edits_open_audio_as_one_undo_step() {
+    use regina_agent::tools;
+    let mut h = wave_harness();
+    {
+        let app = h.state_mut();
+        let mut s = crate::agent::AppSession { app };
+        let out = tools::call(
+            &mut s,
+            "wave_apply",
+            &serde_json::json!({"commands": [
+                {"op": "gain", "db": -6.0},
+                {"op": "fade", "direction": "in", "duration": 0.5},
+                {"op": "add_marker", "at": 1.0, "name": "Ajan"},
+            ]}),
+        )
+        .expect("araç");
+        assert!(!out.is_error, "{}", out.summary());
+        let list = tools::call(&mut s, "wave_list", &serde_json::json!({})).expect("araç");
+        let regina_agent::Content::Text { text } = &list.content[0] else { panic!("metin yok") };
+        assert!(text.contains("\"active\": true"), "{text}");
+    }
+    h.run_steps(3);
+    let tab = h.state().wave.tab().expect("sekme");
+    assert_eq!(tab.doc.markers.len(), 1);
+    let labels: Vec<&str> = tab.history.labels().collect();
+    assert_eq!(labels.len(), 1);
+    assert!(labels[0].starts_with("Ajan"), "{labels:?}");
+    let app = h.state_mut();
+    let mut s = crate::agent::AppSession { app };
+    let out =
+        tools::call(&mut s, "wave_close", &serde_json::json!({"discard": true})).expect("araç");
+    assert!(out.is_error, "kaydedilmemiş ses ajan tarafından kapatılmamalı");
+}
+
+#[test]
+fn wave_tabs_switch_between_documents() {
+    use egui_kittest::kittest::Queryable;
+    let mut h = wave_harness();
+    h.state_mut().create_image("Görsel", 64, 64, Some([255, 255, 255, 255]));
+    h.run_steps(3);
+    // Görsel açılınca o öne gelir, ses sekmesi açık kalır
+    assert!(h.state().img.is_active());
+    assert_eq!(h.state().wave.tabs.len(), 1);
+    h.state_mut().activate_wave(Some(0));
+    h.run_steps(2);
+    assert!(h.state().wave.is_active() && !h.state().img.is_active());
+    // Video sekmesi ikisini de arkaya alır
+    let name = h.state().ed.project.name.clone();
+    h.get_by_label_contains(&name).click();
+    h.run_steps(2);
+    assert!(h.state().wave.active.is_none() && h.state().img.active.is_none());
+    assert_eq!(h.state().wave.tabs.len(), 1);
+}
+
+#[test]
+fn wave_workspace_is_accessible() {
+    use crate::wave_ws::dialogs::{OpKind, WaveDialog};
+    let mut h = wave_harness();
+    {
+        let app = h.state_mut();
+        let _ = app.wave_run(vec![
+            regina_wave::command::WaveCommand::AddRegion {
+                start: 0.2,
+                end: 0.6,
+                name: Some("Giriş".into()),
+            },
+            regina_wave::command::WaveCommand::AddMarker { at: 1.2, name: None },
+            regina_wave::command::WaveCommand::SetRack {
+                chain: vec![regina_wave::command::EffectSpec {
+                    kind: AudioEffectKind::Compressor,
+                    params: Default::default(),
+                    enabled: true,
+                    plugin: None,
+                }],
+            },
+        ]);
+        if let Some(t) = app.wave.tab_mut() {
+            t.sel = Some((4800, 24_000));
+            t.spec_sel =
+                Some(crate::wave_ws::SpecSel { a: 4800, b: 9600, lo_hz: 300.0, hi_hz: 3000.0 });
+        }
+    }
+    for mode in [
+        crate::wave_ws::ViewMode::Waveform,
+        crate::wave_ws::ViewMode::Spectral,
+        crate::wave_ws::ViewMode::Both,
+    ] {
+        h.state_mut().wave.mode = mode;
+        h.run_steps(3);
+        check_a11y(&h);
+    }
+    let mut dialogs: Vec<Box<dyn Fn(&mut ReginaApp)>> = vec![
+        Box::new(|a| a.new_wave_dialog()),
+        Box::new(|a| a.wave.dialog = Some(WaveDialog::ConfirmClose { index: 0, quit: false })),
+        Box::new(|a| {
+            a.wave.dialog =
+                Some(WaveDialog::ExportRegions { format: regina_wave::file::AudioFormat::Wav24 })
+        }),
+        Box::new(|a| a.wave_batch_dialog()),
+    ];
+    for k in [
+        OpKind::Gain,
+        OpKind::FadeIn,
+        OpKind::Normalize,
+        OpKind::Loudness,
+        OpKind::Stretch,
+        OpKind::Resample,
+        OpKind::StripSilence,
+        OpKind::Dehum,
+        OpKind::SpectralSuppress,
+        OpKind::Effect(AudioEffectKind::Eq),
+    ] {
+        dialogs.push(Box::new(move |a| a.wave_open_op(k)));
+    }
+    for open in &dialogs {
+        open(h.state_mut());
+        h.run_steps(3);
+        check_a11y(&h);
+        h.state_mut().wave.dialog = None;
+        h.run_steps(1);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Vektör (Faz 12)
+// ---------------------------------------------------------------------------
+
+/// Etkin vektör katmanındaki şekiller.
+fn vector_shapes(app: &ReginaApp) -> Vec<regina_image::vector::Shape> {
+    let t = app.img.tab().expect("sekme");
+    let id = t.doc.active.expect("etkin katman");
+    t.doc.layer(id).and_then(|l| l.vector()).map(|v| v.shapes.clone()).unwrap_or_default()
+}
+
+fn near(a: f64, b: f64) -> bool {
+    (a - b).abs() <= 2.0
+}
+
+#[test]
+fn vector_shape_tool_draws_and_select_moves_in_one_step() {
+    use crate::image_ws::{Tool, vector::Persona, vector::ShapeKind};
+    let mut h = image_harness();
+    {
+        let app = h.state_mut();
+        app.img.persona = Persona::Vector;
+        app.img.tool = Tool::Shape;
+        app.img.opts.shape = ShapeKind::Rect;
+        app.img.opts.snap = false;
+    }
+    let (a, b) = (doc_pos(h.state(), 20.0, 20.0), doc_pos(h.state(), 80.0, 60.0));
+    drag(&mut h, a, b);
+    h.run_steps(2);
+    let shapes = vector_shapes(h.state());
+    assert_eq!(shapes.len(), 1, "dikdörtgen çizilmedi");
+    let r = shapes[0].bounds();
+    assert!(near(r.x0, 20.0) && near(r.y0, 20.0) && near(r.x1, 80.0) && near(r.y1, 60.0), "{r:?}");
+    let tab = h.state().img.tab().expect("sekme");
+    assert_eq!(tab.vsel, vec![shapes[0].id], "yeni şekil seçilmeli");
+    assert_eq!(tab.history.labels().count(), 1, "katman + şekil tek adım olmalı");
+    // Şekil seç aracıyla sürükleme tek geçmiş adımıyla taşır
+    h.state_mut().img.tool = Tool::VSelect;
+    h.run_steps(1);
+    let (a, b) = (doc_pos(h.state(), 50.0, 40.0), doc_pos(h.state(), 70.0, 50.0));
+    drag(&mut h, a, b);
+    h.run_steps(2);
+    let r = vector_shapes(h.state())[0].bounds();
+    assert!(near(r.x0, 40.0) && near(r.y0, 30.0), "taşınmadı: {r:?}");
+    assert_eq!(h.state().img.tab().expect("sekme").history.labels().count(), 2);
+    // Ok tuşu 1 px kaydırır; Ctrl+Z geri alır
+    h.key_press(egui::Key::ArrowRight);
+    h.run_steps(2);
+    assert!(near(vector_shapes(h.state())[0].bounds().x0, 41.0));
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Z);
+    h.run_steps(2);
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Z);
+    h.run_steps(2);
+    let r = vector_shapes(h.state())[0].bounds();
+    assert!(near(r.x0, 20.0) && near(r.y0, 20.0), "geri alınmadı: {r:?}");
+    // Delete seçili şekli siler
+    h.key_press(egui::Key::Delete);
+    h.run_steps(2);
+    assert!(vector_shapes(h.state()).is_empty());
+}
+
+#[test]
+fn vector_pen_clicks_and_enter_make_open_path() {
+    use crate::image_ws::{Tool, vector::Persona};
+    let mut h = image_harness();
+    {
+        let app = h.state_mut();
+        app.img.persona = Persona::Vector;
+        app.img.tool = Tool::Pen;
+        app.img.opts.snap = false;
+    }
+    for (x, y) in [(20.0, 20.0), (100.0, 30.0), (60.0, 90.0)] {
+        let p = doc_pos(h.state(), x, y);
+        click_at(&mut h, p, egui::PointerButton::Primary);
+    }
+    assert!(
+        h.state().img.tab().is_some_and(|t| t.pen.as_ref().is_some_and(|p| p.nodes.len() == 3))
+    );
+    h.key_press(egui::Key::Enter);
+    h.run_steps(2);
+    let shapes = vector_shapes(h.state());
+    assert_eq!(shapes.len(), 1, "kalem yolu oluşmadı");
+    let regina_image::vector::Geometry::Path { subpaths } = &shapes[0].geometry else {
+        panic!("yol değil: {:?}", shapes[0].geometry)
+    };
+    assert_eq!(subpaths.len(), 1);
+    assert_eq!(subpaths[0].nodes.len(), 3);
+    assert!(!subpaths[0].closed);
+    assert!(h.state().img.tab().is_some_and(|t| t.pen.is_none()));
+}
+
+#[test]
+fn tool_keys_follow_persona() {
+    use crate::image_ws::{Tool, vector::Persona};
+    let mut h = image_harness();
+    // Piksel persona'sında V taşıma aracı
+    h.key_press(egui::Key::V);
+    h.run_steps(1);
+    assert_eq!(h.state().img.tool, Tool::Move);
+    // P başka persona'nın aracıdır: vektör persona'sına geçer
+    h.key_press(egui::Key::P);
+    h.run_steps(1);
+    assert_eq!((h.state().img.tool, h.state().img.persona), (Tool::Pen, Persona::Vector));
+    // Vektör persona'sında V şekil seçer
+    h.key_press(egui::Key::V);
+    h.run_steps(1);
+    assert_eq!(h.state().img.tool, Tool::VSelect);
+    h.key_press(egui::Key::K);
+    h.run_steps(1);
+    assert_eq!((h.state().img.tool, h.state().img.persona), (Tool::Slice, Persona::Export));
+    h.key_press(egui::Key::B);
+    h.run_steps(1);
+    assert_eq!((h.state().img.tool, h.state().img.persona), (Tool::Brush, Persona::Pixel));
+}
+
+#[test]
+fn slice_tool_drag_adds_slice() {
+    use crate::image_ws::{Tool, vector::Persona};
+    let mut h = image_harness();
+    {
+        let app = h.state_mut();
+        app.img.persona = Persona::Export;
+        app.img.tool = Tool::Slice;
+        app.img.opts.snap = false;
+    }
+    let (a, b) = (doc_pos(h.state(), 10.0, 10.0), doc_pos(h.state(), 74.0, 74.0));
+    drag(&mut h, a, b);
+    h.run_steps(2);
+    let tab = h.state().img.tab().expect("sekme");
+    assert_eq!(tab.doc.slices.len(), 1, "dilim eklenmedi");
+    let s = &tab.doc.slices[0];
+    assert!((s.x - 10).abs() <= 2 && (s.w - 64).abs() <= 3, "{s:?}");
+    assert_eq!(tab.slice_sel, Some(0));
+    check_a11y(&h);
+}
+
+// ---------------------------------------------------------------------------
+// Görsel II (Faz 13)
+// ---------------------------------------------------------------------------
+
+#[test]
+fn adjustment_layer_panel_is_accessible_and_edits_live() {
+    let mut h = image_harness();
+    let _ =
+        h.state_mut().image_run(vec![regina_image::command::ImageCommand::AddAdjustmentLayer {
+            adjustment: regina_raster::adjust::Adjustment::Invert,
+            name: None,
+            clip: false,
+        }]);
+    h.run_steps(3);
+    check_a11y(&h);
+    let tab = h.state().img.tab().expect("sekme");
+    let l = tab.doc.active_layer().expect("katman");
+    assert!(matches!(l.kind, regina_image::LayerKind::Adjustment(_)));
+    assert_eq!(regina_image::render::flatten(&tab.doc).get(5, 5), [0, 0, 0, 255]);
+    // Parametreli ayar: özellik panelinde kaydırıcılar
+    let _ =
+        h.state_mut().image_run(vec![regina_image::command::ImageCommand::AddAdjustmentLayer {
+            adjustment: regina_raster::adjust::Adjustment::Levels {
+                in_black: 0,
+                in_white: 255,
+                gamma: 1.0,
+                out_black: 0,
+                out_white: 255,
+            },
+            name: None,
+            clip: false,
+        }]);
+    h.run_steps(3);
+    check_a11y(&h);
+    assert_eq!(h.state().img.tab().expect("sekme").history.labels().count(), 2);
+}
+
+#[test]
+fn layer_style_dialog_previews_and_applies() {
+    let mut h = image_harness();
+    let _ = h.state_mut().image_run(vec![
+        regina_image::command::ImageCommand::NewLayer { name: Some("Kare".into()), fill: None },
+        regina_image::command::ImageCommand::SelectRect {
+            x: 40,
+            y: 30,
+            w: 60,
+            h: 40,
+            mode: Default::default(),
+        },
+        regina_image::command::ImageCommand::Fill {
+            color: [0, 0, 255, 255],
+            opacity: None,
+            layer: None,
+        },
+        regina_image::command::ImageCommand::SelectNone,
+    ]);
+    h.state_mut().open_layer_style();
+    h.run_steps(3);
+    check_a11y(&h);
+    // Her efektin ayarları erişilebilir
+    for i in 0..crate::image_ws::style_ui::EFFECTS.len() {
+        if let Some(crate::image_ws::dialogs::ImageDialog::Style { style, sel, .. }) =
+            &mut h.state_mut().img.dialog
+        {
+            *sel = i;
+            style.drop_shadow = Some(Default::default());
+            style.inner_shadow = Some(Default::default());
+            style.outer_glow = Some(Default::default());
+            style.inner_glow = Some(Default::default());
+            style.bevel = Some(Default::default());
+            style.color_overlay = Some(Default::default());
+            style.gradient_overlay = Some(Default::default());
+            style.stroke = Some(Default::default());
+        }
+        h.run_steps(2);
+        check_a11y(&h);
+    }
+    click_label(&mut h, "Tamam", egui::PointerButton::Primary);
+    h.run_steps(2);
+    let tab = h.state().img.tab().expect("sekme");
+    assert!(h.state().img.dialog.is_none());
+    let l = tab.doc.active_layer().expect("katman");
+    assert!(l.style.stroke.is_some() && l.style.drop_shadow.is_some());
+    assert_eq!(tab.history.labels().last(), Some("Katman stili"));
+    // Kontur kare dışında görünür
+    let flat = regina_image::render::flatten(&tab.doc);
+    assert_ne!(flat.get(38, 50), [255, 255, 255, 255]);
+}
+
+#[test]
+fn retouch_tools_clone_dodge_spot_heal_and_content_fill() {
+    use crate::image_ws::Tool;
+    use regina_image::command::ImageCommand as C;
+    let mut h = image_harness();
+    let _ = h.state_mut().image_run(vec![
+        C::SelectAll,
+        C::Fill { color: [128, 128, 128, 255], opacity: None, layer: None },
+        C::SelectRect { x: 20, y: 20, w: 20, h: 20, mode: Default::default() },
+        C::Fill { color: [255, 0, 0, 255], opacity: None, layer: None },
+        C::SelectRect { x: 150, y: 80, w: 4, h: 4, mode: Default::default() },
+        C::Fill { color: [0, 0, 0, 255], opacity: None, layer: None },
+        C::SelectNone,
+    ]);
+    // Her rötuş aracının seçenek çubuğu erişilebilir
+    for t in [
+        Tool::SpotHeal,
+        Tool::Heal,
+        Tool::CloneStamp,
+        Tool::Dodge,
+        Tool::Burn,
+        Tool::Blur,
+        Tool::Sharpen,
+    ] {
+        h.state_mut().img.tool = t;
+        h.run_steps(2);
+        check_a11y(&h);
+    }
+    let last_label = |h: &Harness<'static, ReginaApp>| -> Option<String> {
+        h.state().img.tab()?.history.labels().last().map(String::from)
+    };
+    // Klon: kaynak yokken uyarır, Alt + tıklama kaynağı seçer, sürükleme kopyalar
+    {
+        let app = h.state_mut();
+        app.img.tool = Tool::CloneStamp;
+        app.img.opts.retouch.size = 8.0;
+        app.img.opts.retouch.hardness = 1.0;
+    }
+    let p = doc_pos(h.state(), 100.0, 100.0);
+    click_at(&mut h, p, egui::PointerButton::Primary);
+    assert_eq!(pixel(h.state(), 100, 100), [128, 128, 128, 255], "kaynaksız klon boyamaz");
+    let src = doc_pos(h.state(), 30.0, 30.0);
+    alt_drag(&mut h, src, src);
+    let cs = h.state().img.tab().and_then(|t| t.clone_src).expect("kaynak seçilmedi");
+    assert!((cs.0 - 30.0).abs() < 1.5 && (cs.1 - 30.0).abs() < 1.5, "{cs:?}");
+    let (a, b) = (doc_pos(h.state(), 100.0, 30.0), doc_pos(h.state(), 108.0, 30.0));
+    drag(&mut h, a, b);
+    assert_eq!(pixel(h.state(), 104, 30), [255, 0, 0, 255], "klon kopyalamadı");
+    assert_eq!(last_label(&h).as_deref(), Some("Klon damgası"));
+    // Soldur: tek tıklama açar
+    {
+        let app = h.state_mut();
+        app.img.tool = Tool::Dodge;
+        app.img.opts.exposure = 0.6;
+    }
+    let p = doc_pos(h.state(), 100.0, 100.0);
+    click_at(&mut h, p, egui::PointerButton::Primary);
+    assert!(pixel(h.state(), 100, 100)[0] > 140, "{:?}", pixel(h.state(), 100, 100));
+    assert_eq!(last_label(&h).as_deref(), Some("Soldur"));
+    // Leke giderme: tıklama lekeyi çevresinden yeniden oluşturur
+    {
+        let app = h.state_mut();
+        app.img.tool = Tool::SpotHeal;
+        app.img.opts.retouch.size = 12.0;
+    }
+    let p = doc_pos(h.state(), 152.0, 82.0);
+    click_at(&mut h, p, egui::PointerButton::Primary);
+    let q = pixel(h.state(), 151, 81);
+    assert!((q[0] as i32 - 128).abs() < 20, "leke kaldı: {q:?}");
+    assert_eq!(last_label(&h).as_deref(), Some("Leke giderme"));
+    // İçerik duyarlı dolgu (Shift+F5) seçili kareyi kaldırır
+    let _ = h.state_mut().image_run(vec![C::SelectRect {
+        x: 17,
+        y: 17,
+        w: 26,
+        h: 26,
+        mode: Default::default(),
+    }]);
+    h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::F5);
+    h.run_steps(2);
+    let q = pixel(h.state(), 30, 30);
+    assert!(q[0] < 200 && (q[0] as i32 - q[1] as i32).abs() < 40, "kare kaldı: {q:?}");
+    assert_eq!(last_label(&h).as_deref(), Some("İçerik duyarlı dolgu"));
+    // Düzen menüsünde de var
+    click_label(&mut h, "Düzen", egui::PointerButton::Primary);
+    h.run_steps(2);
+    assert!(label_center(&h, "İçerik duyarlı dolgu").is_some());
+    check_a11y(&h);
+}
+
+#[test]
+fn perspective_warp_and_liquify_modes() {
+    use crate::image_ws::canvas::XformMode;
+    use regina_image::command::ImageCommand as C;
+    let mut h = image_harness();
+    let _ = h.state_mut().image_run(vec![
+        C::NewLayer { name: Some("Kare".into()), fill: None },
+        C::SelectRect { x: 60, y: 30, w: 80, h: 60, mode: Default::default() },
+        C::Fill { color: [0, 0, 255, 255], opacity: None, layer: None },
+        C::SelectNone,
+    ]);
+    let last_label = |h: &Harness<'static, ReginaApp>| -> Option<String> {
+        h.state().img.tab()?.history.labels().last().map(String::from)
+    };
+    // Perspektif: sol üst köşe tek başına sürüklenir
+    h.state_mut().begin_transform_mode(XformMode::Perspective);
+    h.run_steps(2);
+    check_a11y(&h);
+    let quad = h.state().img.tab().and_then(|t| t.xform.as_ref()).map(|x| x.quad).expect("xform");
+    assert_eq!(quad[0], (60.0, 30.0));
+    let (a, b) = (doc_pos(h.state(), 60.0, 30.0), doc_pos(h.state(), 80.0, 40.0));
+    drag(&mut h, a, b);
+    let q0 = h.state().img.tab().and_then(|t| t.xform.as_ref()).map(|x| x.quad[0]).expect("xform");
+    assert!((q0.0 - 80.0).abs() < 1.5 && (q0.1 - 40.0).abs() < 1.5, "{q0:?}");
+    assert_eq!(
+        quad[2],
+        h.state().img.tab().and_then(|t| t.xform.as_ref()).map(|x| x.quad[2]).expect("x")
+    );
+    h.key_press(egui::Key::Enter);
+    h.run_steps(2);
+    assert_eq!(last_label(&h).as_deref(), Some("Perspektif"));
+    assert_eq!(pixel(h.state(), 62, 32)[3], 0, "köşe içeri çekildi");
+    assert_eq!(pixel(h.state(), 100, 60), [0, 0, 255, 255]);
+    // Çarpıt: kip değiştirme seçenek çubuğundan; düğüm sürüklenir; Uygula düğmesi
+    h.state_mut().begin_free_transform();
+    h.run_steps(2);
+    click_label(&mut h, "Çarpıt", egui::PointerButton::Primary);
+    h.run_steps(2);
+    check_a11y(&h);
+    let x = h.state().img.tab().and_then(|t| t.xform.clone()).expect("xform");
+    assert_eq!(x.mode, XformMode::Warp);
+    assert_eq!(x.grid.len(), 16);
+    let n = x.grid[5];
+    let (a, b) = (doc_pos(h.state(), n.0, n.1), doc_pos(h.state(), n.0 - 15.0, n.1 - 10.0));
+    drag(&mut h, a, b);
+    let before = h.state().img.tab().map(|t| t.doc.clone()).expect("belge");
+    click_label(&mut h, "Uygula", egui::PointerButton::Primary);
+    h.run_steps(2);
+    assert_eq!(last_label(&h).as_deref(), Some("Çarpıt"));
+    let changed = {
+        let t = h.state().img.tab().expect("sekme");
+        let id = t.doc.active.expect("katman");
+        t.doc.layer(id).and_then(|l| l.pixels()).map(|p| p.to_raw())
+            != before.layer(id).and_then(|l| l.pixels()).map(|p| p.to_raw())
+    };
+    assert!(changed, "çarpıtma pikselleri değiştirmedi");
+    // Sıvılaştır: Ctrl+Shift+X; sürükleme mavi kenarı dışarı iter; Esc iptal eder
+    let edge = (0..200).rev().find(|x| pixel(h.state(), *x, 70)[3] > 0).expect("kenar");
+    let probe = edge + 8;
+    assert_eq!(pixel(h.state(), probe, 70)[3], 0);
+    h.key_press_modifiers(egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, egui::Key::X);
+    h.run_steps(2);
+    assert!(h.state().img.tab().is_some_and(|t| t.liquify.is_some()));
+    check_a11y(&h);
+    h.state_mut().img.opts.liquify_strength = 1.0;
+    let (a, b) = (
+        doc_pos(h.state(), edge as f32 - 10.0, 70.0),
+        doc_pos(h.state(), edge as f32 + 25.0, 70.0),
+    );
+    drag(&mut h, a, b);
+    assert!(pixel(h.state(), probe, 70)[3] > 0, "sıvılaştırma itmedi");
+    let steps = h.state().img.tab().map(|t| t.history.labels().count()).expect("sekme");
+    h.key_press(egui::Key::Escape);
+    h.run_steps(2);
+    assert_eq!(pixel(h.state(), probe, 70)[3], 0, "iptal geri koymadı");
+    assert!(h.state().img.tab().is_some_and(|t| t.liquify.is_none()));
+    // Yeniden: Enter tek adım olarak uygular, geri alma tabana döner
+    h.key_press_modifiers(egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, egui::Key::X);
+    h.run_steps(2);
+    drag(&mut h, a, b);
+    h.key_press(egui::Key::Enter);
+    h.run_steps(2);
+    assert!(pixel(h.state(), probe, 70)[3] > 0);
+    assert_eq!(last_label(&h).as_deref(), Some("Sıvılaştır"));
+    assert_eq!(h.state().img.tab().map(|t| t.history.labels().count()), Some(steps + 1));
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Z);
+    h.run_steps(2);
+    assert_eq!(pixel(h.state(), probe, 70)[3], 0);
+}
+
+#[test]
+fn quick_select_quick_mask_and_refine_edge() {
+    use crate::image_ws::Tool;
+    use regina_image::command::ImageCommand as C;
+    let mut h = image_harness();
+    let _ = h.state_mut().image_run(vec![
+        C::NewLayer { name: Some("Kare".into()), fill: None },
+        C::SelectRect { x: 60, y: 30, w: 80, h: 60, mode: Default::default() },
+        C::Fill { color: [0, 0, 255, 255], opacity: None, layer: None },
+        C::SelectNone,
+    ]);
+    let sel_at = |h: &Harness<'static, ReginaApp>, x: i32, y: i32| -> u8 {
+        h.state().img.tab().and_then(|t| t.doc.selection.as_ref()).map_or(0, |m| m.get(x, y)[0])
+    };
+    let last_label = |h: &Harness<'static, ReginaApp>| -> Option<String> {
+        h.state().img.tab()?.history.labels().last().map(String::from)
+    };
+    // Seçim yokken Kenarı iyileştir açılmaz
+    h.key_press_modifiers(egui::Modifiers::COMMAND | egui::Modifiers::ALT, egui::Key::R);
+    h.run_steps(2);
+    assert!(h.state().img.dialog.is_none());
+    // Hızlı seçim: mavi karenin içinde sürükleme, seçim kenarlara dek büyür
+    h.state_mut().img.tool = Tool::QuickSelect;
+    h.state_mut().img.opts.quick_size = 10.0;
+    h.run_steps(2);
+    check_a11y(&h);
+    let (a, b) = (doc_pos(h.state(), 80.0, 50.0), doc_pos(h.state(), 110.0, 60.0));
+    drag(&mut h, a, b);
+    assert_eq!(last_label(&h).as_deref(), Some("Hızlı seçim"));
+    assert_eq!(sel_at(&h, 135, 85), 255, "seçim kareyi kaplamadı");
+    assert_eq!(sel_at(&h, 20, 20), 0, "seçim kareden taştı");
+    // Hızlı maske: Q; siyah fırça seçimden çıkarır; Q ile çıkış seçimi korur
+    h.key_press(egui::Key::Q);
+    h.run_steps(2);
+    assert!(h.state().img.tab().is_some_and(|t| t.quick_mask));
+    check_a11y(&h);
+    h.state_mut().img.tool = Tool::Brush;
+    h.state_mut().img.fg = [0, 0, 0, 255];
+    h.state_mut().img.opts.brush.size = 12.0;
+    h.state_mut().img.opts.brush.hardness = 1.0;
+    let (a, b) = (doc_pos(h.state(), 70.0, 60.0), doc_pos(h.state(), 130.0, 60.0));
+    drag(&mut h, a, b);
+    assert_eq!(last_label(&h).as_deref(), Some("Hızlı maske"));
+    assert!(sel_at(&h, 100, 60) < 40, "siyah boya seçimden çıkarmadı");
+    assert_eq!(sel_at(&h, 100, 40), 255);
+    h.key_press(egui::Key::Q);
+    h.run_steps(2);
+    assert!(h.state().img.tab().is_some_and(|t| !t.quick_mask && t.doc.selection.is_some()));
+    // Kenarı iyileştir: Ctrl+Alt+R, önizleme, Tamam
+    h.key_press_modifiers(egui::Modifiers::COMMAND | egui::Modifiers::ALT, egui::Key::R);
+    h.run_steps(2);
+    assert!(matches!(
+        h.state().img.dialog,
+        Some(crate::image_ws::dialogs::ImageDialog::Refine { .. })
+    ));
+    check_a11y(&h);
+    click_label(&mut h, "Tamam", egui::PointerButton::Primary);
+    h.run_steps(2);
+    assert!(h.state().img.dialog.is_none());
+    assert_eq!(last_label(&h).as_deref(), Some("Kenarı iyileştir"));
+    assert!(sel_at(&h, 100, 40) > 200 && sel_at(&h, 20, 20) < 30);
+}
+
+#[test]
+fn actions_record_play_and_batch() {
+    use regina_image::command::ImageCommand as C;
+    use regina_raster::adjust::Adjustment;
+    let mut h = image_harness();
+    let last_label = |h: &Harness<'static, ReginaApp>| -> Option<String> {
+        h.state().img.tab()?.history.labels().last().map(String::from)
+    };
+    // Kayıt: etkin katmanın kimliği eylemde "etkin katman"a dönüşür
+    h.state_mut().start_action_recording();
+    let active = h.state().img.tab().and_then(|t| t.doc.active).expect("katman").to_string();
+    let _ = h
+        .state_mut()
+        .image_run(vec![C::Adjust { adjustment: Adjustment::Invert, layer: Some(active) }]);
+    h.run_steps(2);
+    assert_eq!(pixel(h.state(), 50, 50), [0, 0, 0, 255]);
+    h.state_mut().stop_action_recording();
+    let steps = h.state().img.actions.actions.first().map(|a| a.steps.clone()).expect("eylem");
+    assert_eq!(steps, vec![C::Adjust { adjustment: Adjustment::Invert, layer: None }]);
+    // Kayıt kapalıyken komutlar eyleme eklenmez
+    let _ = h.state_mut().image_run(vec![C::SelectAll]);
+    h.run_steps(2);
+    assert_eq!(h.state().img.actions.actions[0].steps.len(), 1);
+    // Oynat: tek geçmiş adımı, eylemin adıyla
+    h.state_mut().play_action(0);
+    h.run_steps(2);
+    assert_eq!(pixel(h.state(), 50, 50), [255, 255, 255, 255]);
+    assert_eq!(last_label(&h).as_deref(), Some("Eylem"));
+    // Panel bölümü
+    click_label(&mut h, "Eylemler", egui::PointerButton::Primary);
+    h.run_steps(2);
+    check_a11y(&h);
+    // Toplu işlem: iki dosya, PNG çıktısı, girdiler korunur
+    let dir = std::env::temp_dir().join(format!("regina-ui-batch-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("klasör");
+    let doc = regina_image::ImageDoc::new("g", 16, 8, Some([255, 255, 255, 255]));
+    let files: Vec<std::path::PathBuf> = ["a.png", "b.jpg"].iter().map(|n| dir.join(n)).collect();
+    for f in &files {
+        regina_image::file::save(&doc, f, 95).expect("kaydet");
+    }
+    h.state_mut().image_batch_dialog();
+    if let Some(b) = h.state_mut().img.batch_dialog.as_mut() {
+        b.files = files.clone();
+        b.out = Some(dir.join("out"));
+        b.format = 1;
+    }
+    h.run_steps(2);
+    check_a11y(&h);
+    click_label(&mut h, "Başlat", egui::PointerButton::Primary);
+    h.run_steps(1);
+    assert!(h.state().img.batch_dialog.is_none());
+    for _ in 0..400 {
+        if h.state().img.batch.is_none() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        h.run_steps(1);
+    }
+    assert!(h.state().img.batch.is_none(), "toplu işlem bitmedi");
+    for n in ["a.png", "b.png"] {
+        let img = regina_raster::io::load(&dir.join("out").join(n)).expect("çıktı");
+        assert!(img.get(4, 4)[0] < 20, "{n} ters çevrilmedi");
+    }
+    let src = regina_raster::io::load(&files[0]).expect("girdi");
+    assert_eq!(src.get(4, 4), [255, 255, 255, 255]);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn rulers_guides_pixel_grid_and_smoothing() {
+    use crate::image_ws::Tool;
+    let mut h = image_harness();
+    let last_label = |h: &Harness<'static, ReginaApp>| -> Option<String> {
+        h.state().img.tab()?.history.labels().last().map(String::from)
+    };
+    let guides = |h: &Harness<'static, ReginaApp>| -> Vec<regina_image::Guide> {
+        h.state().img.tab().map(|t| t.doc.guides.clone()).unwrap_or_default()
+    };
+    // Ctrl+R cetvelleri açar; üst cetvelden aşağı sürükleme yatay kılavuz ekler
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::R);
+    h.run_steps(2);
+    assert!(h.state().img.view_opts.rulers);
+    check_a11y(&h);
+    let rect = h.state().img.tab().and_then(|t| t.view.last_rect).expect("tuval");
+    let x = doc_pos(h.state(), 100.0, 0.0).x;
+    let from = egui::pos2(x, rect.min.y + 8.0);
+    let to = doc_pos(h.state(), 100.0, 40.0);
+    drag(&mut h, from, to);
+    assert_eq!(last_label(&h).as_deref(), Some("Kılavuz ekle"));
+    let g = guides(&h);
+    assert_eq!(g.len(), 1);
+    assert!(!g[0].vertical && (g[0].pos - 40.0).abs() <= 1.0, "{g:?}");
+    // Sol cetvelden dikey kılavuz
+    let from = egui::pos2(rect.min.x + 8.0, doc_pos(h.state(), 0.0, 60.0).y);
+    let to = doc_pos(h.state(), 50.0, 60.0);
+    drag(&mut h, from, to);
+    let g = guides(&h);
+    assert!(g.len() == 2 && g[1].vertical && (g[1].pos - 50.0).abs() <= 1.0, "{g:?}");
+    // Yaslama: dikdörtgen seçim kılavuza çekilir
+    h.state_mut().img.tool = Tool::Marquee;
+    let (a, b) = (doc_pos(h.state(), 47.5, 10.0), doc_pos(h.state(), 150.0, 41.5));
+    drag(&mut h, a, b);
+    let r = h
+        .state()
+        .img
+        .tab()
+        .and_then(|t| t.doc.selection.as_ref().and_then(|m| m.content_bounds()))
+        .expect("seçim");
+    assert_eq!((r.x, r.bottom()), (50, 40), "{r:?}");
+    let _ = h.state_mut().image_run(vec![regina_image::command::ImageCommand::SelectNone]);
+    // Taşı aracıyla kılavuzu sürükle, sonra cetvele bırakıp sil
+    h.state_mut().img.tool = Tool::Move;
+    h.run_steps(2);
+    let y = doc_pos(h.state(), 0.0, g[0].pos).y;
+    let (from, to) =
+        (egui::pos2(doc_pos(h.state(), 150.0, 0.0).x, y), doc_pos(h.state(), 150.0, 80.0));
+    drag(&mut h, from, to);
+    assert_eq!(last_label(&h).as_deref(), Some("Kılavuzu taşı"));
+    assert!((guides(&h)[0].pos - 80.0).abs() <= 1.0);
+    let y = doc_pos(h.state(), 0.0, 80.0).y;
+    let x = doc_pos(h.state(), 150.0, 0.0).x;
+    drag(&mut h, egui::pos2(x, y), egui::pos2(x, rect.min.y + 6.0));
+    assert_eq!(last_label(&h).as_deref(), Some("Kılavuzu sil"));
+    assert_eq!(guides(&h).len(), 1);
+    // Piksel ızgarası büyük yakınlaştırmada çizilir (panik yok, erişilebilirlik)
+    if let Some(t) = h.state_mut().img.tab_mut() {
+        t.zoom = 12.0;
+    }
+    h.run_steps(2);
+    check_a11y(&h);
+    h.state_mut().image_fit();
+    h.run_steps(2);
+    // Yumuşatma: vuruş bırakılan noktaya yetişir
+    {
+        let app = h.state_mut();
+        app.img.tool = Tool::Brush;
+        app.img.fg = [255, 0, 0, 255];
+        app.img.opts.brush.size = 6.0;
+        app.img.opts.smoothing = 0.8;
+    }
+    let (a, b) = (doc_pos(h.state(), 20.0, 100.0), doc_pos(h.state(), 180.0, 100.0));
+    drag(&mut h, a, b);
+    assert_eq!(pixel(h.state(), 179, 100)[1], 0, "vuruş sona ulaşmadı");
+    assert_eq!(pixel(h.state(), 100, 100)[1], 0);
+}

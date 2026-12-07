@@ -102,6 +102,16 @@ impl Editor {
         }
     }
 
+    /// Dışarıda düzenlenmiş projeyi tek bir geri alma adımı olarak uygular (ajan araçları).
+    pub fn replace_project(&mut self, label: &str, project: Project) {
+        let before = std::mem::replace(&mut self.project, project);
+        if before != self.project {
+            self.history.record(&before, label);
+            self.touch();
+            self.prune_selection();
+        }
+    }
+
     pub fn undo(&mut self) -> Option<String> {
         let r = self.history.undo(&mut self.project);
         self.touch();

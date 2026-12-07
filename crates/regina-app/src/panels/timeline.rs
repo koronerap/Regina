@@ -2111,6 +2111,19 @@ impl ReginaApp {
                     if Mi::new(tr("Kütüphanede göster")).show(ui) {
                         self.reveal_in_library(aid);
                     }
+                    let audio_file = self
+                        .ed
+                        .project
+                        .asset(aid)
+                        .is_some_and(|a| a.kind == MediaKind::Audio && !a.missing);
+                    if audio_file
+                        && Mi::new(tr("Seste düzenle"))
+                            .icon(icons::AUDIO)
+                            .tip(tr("Ses düzenleyicide açar; kaydettiğinizde klip güncellenir"))
+                            .show(ui)
+                    {
+                        self.edit_asset_in_audio_editor(aid);
+                    }
                     if audio && Mi::new(tr("Ritimleri bul ve işaretle")).icon(icons::BEAT).show(ui)
                     {
                         self.detect_beats(pid);

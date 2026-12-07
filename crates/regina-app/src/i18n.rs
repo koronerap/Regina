@@ -82,6 +82,14 @@ pub fn tr(text: &'static str) -> &'static str {
     }
 }
 
+/// Çalışma zamanında üretilen (sabit olmayan) metnin çevirisi; bilinmiyorsa olduğu gibi.
+pub fn tr_str(text: &str) -> String {
+    match language() {
+        Language::English => english().get(text).copied().unwrap_or(text).to_string(),
+        _ => text.to_string(),
+    }
+}
+
 /// Sahte yerelleştirme: harfler aksanlanır, metin ~%40 uzatılır ve köşeli ayraca alınır.
 /// `{}` yer tutucuları korunur. Sonuçlar önbelleğe alınır (her metin bir kez sızdırılır).
 fn pseudo(text: &'static str) -> &'static str {

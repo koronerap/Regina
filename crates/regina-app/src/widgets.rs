@@ -569,6 +569,19 @@ pub fn row(ui: &mut Ui, label: &str, add: impl FnOnce(&mut Ui)) {
     });
 }
 
+/// Sayı alanı yapıcısı (Ö42): ifade yazılabilir (`1920/2`, `+10`, `*2`) ve ondalık ayırıcı olarak
+/// virgül de nokta da kabul edilir. Biçim `theme::configure`'daki ortak sayı biçimcisinden gelir.
+pub fn dv<N: egui::emath::Numeric>(v: &mut N) -> egui::DragValue<'_> {
+    let cur = v.to_f64();
+    egui::DragValue::new(v).custom_parser(move |s| crate::expr::eval(s, cur))
+}
+
+/// Sayıyı etkin dilin ondalık ayırıcısıyla yazar (Türkçede virgül).
+pub fn format_number(n: f64, decimals: std::ops::RangeInclusive<usize>) -> String {
+    let s = egui::emath::format_with_decimals_in_range(n, decimals);
+    if crate::i18n::language() == crate::i18n::Language::English { s } else { s.replace('.', ",") }
+}
+
 /// `Ui` için ortak bileşen kısayolları.
 pub trait UiExt {
     /// Sayı alanı (Ö1, Ö45): giriş alanı görünümü (dip zemin + ince kenarlık; düğmelerden

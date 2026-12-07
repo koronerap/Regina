@@ -19,8 +19,8 @@ impl ScopeKind {
 
     pub fn label(self) -> &'static str {
         match self {
-            ScopeKind::Waveform => "Waveform (luma)",
-            ScopeKind::Parade => "RGB parade",
+            ScopeKind::Waveform => "Dalga biçimi (parlaklık)",
+            ScopeKind::Parade => "RGB sütunları",
             ScopeKind::Vectorscope => "Vektörskop",
             ScopeKind::Histogram => "Histogram",
         }
